@@ -4,7 +4,7 @@
 
 用自然语言描述一块 MCU 最小系统板的需求，Agent 在明确的白名单、工艺和检查规则下，生成可编辑的嘉立创 EDA `.eprj3` 工程，并输出 BOM、检查记录和交付报告。
 
-> 当前状态：项目初始化与 CLI 能力验证完成，第一版生成流程正在开发中。
+> 当前状态：设计稿生成（BoardDesign）、规则检查、Web 原理图已可用；写入嘉立创 EDA 工程（EDA 后端）与 PCB 尚未完成。
 
 ## 1. 项目解决什么问题
 
@@ -64,16 +64,22 @@
 - 已验证原理图放置 LED、保存、重新打开后器件保留
 - 已验证本地工程 PCB 打开与 PCB DRC
 - 已整理第一版设计基线和规则文件
+- **需求解析 → 设计稿（BoardDesign）→ 规则检查 → Markdown 报告** 全链路可跑（`python -m wish_mcu_agent`）
+- **Web 原理图**：`--html` 输出自包含 HTML（内联 SVG），5 个功能区块、31 器件、21 网络，悬停网络标签可高亮
+- **design.json**：`--design-json` 输出中间产物（器件 + 网络表），作为渲染与后续写工程的唯一事实来源
+- 单元测试 6/6 通过（`PYTHONPATH=src python tests/test_agent.py`）
+- 参考 openLuat/airhardware 的做法：中间层 + 门禁 + 回读比对（见下“技术方案”）
 
 ## 6. 技术方案
 
 ```text
 用户自然语言
-  → 结构化需求单
+  → 结构化需求单（BoardRequest）
   → 器件白名单与 datasheet 参数
-  → 原理图规则
-  → 嘉立创 EDA CLI
-  → 保存、重开、回读
+  → 设计稿 BoardDesign（器件 + 网络表）
+  → 规则检查
+  → Web 原理图 / 嘉立创 EDA 工程
+  → 保存、重开、回读比对
   → 检查与报告
 ```
 
@@ -81,7 +87,7 @@
 
 - 模型负责理解需求和解释结果
 - 白名单与规则负责约束硬件选择
-- CLI 负责实际工程操作
+- **设计稿（BoardDesign → design.json）是唯一事实来源**：Web 渲染、写工程、验收比对都以它为准
 - 检查脚本负责核验结果
 - 未执行的检查不能声称通过
 
@@ -106,6 +112,14 @@ wish-mcu-minimal-board-agent/
 │   └── minimal-system-board-v1.md
 ├── src/
 │   └── wish_mcu_agent/
+│       ├── cli.py          # 命令行入口（--html / --design-json）
+│       ├── requirements.py # 需求解析
+│       ├── whitelist.py    # 白名单加载
+│       ├── design.py       # 设计稿生成（BoardDesign）
+│       ├── rules_check.py  # 规则检查
+│       ├── svg.py          # BoardDesign → Web 原理图 HTML
+│       ├── eda_writer.py   # 写入嘉立创 EDA 工程（需 lceda-pro）
+│       └── agent.py        # 编排 + 报告
 ├── tests/
 │   ├── cases/
 │   └── fixtures/
@@ -142,26 +156,43 @@ lceda-pro doctor
 lceda-pro --help
 ```
 
-### 运行测试
+### 用一句话生成设计稿与 Web 原理图
 
-第一版完成后将支持：
+需求解析、白名单、规则检查和 Web 原理图渲染都不依赖 EDA 客户端：
 
 ```bash
-# 示例占位，后续随实现更新
-python -m wish_mcu_agent --help
+PYTHONPATH=src python -m wish_mcu_agent \
+  "生成一块 STM32F103C8T6 最小系统板，USB-C 5V 供电，3.3V 输出，8MHz 晶振，复位、SWD 调试口、UART 串口和电源指示灯，双层板 60x45mm，4 个 M3 安装孔" \
+  --html reports/schematic-preview.html --design-json reports/design.json
 ```
+
+会得到：
+
+- `reports/design.json`：中间产物，器件清单 + 网络表（唯一事实来源）
+- `reports/schematic-preview.html`：自包含的 Web 原理图，用浏览器打开即可（内联 SVG，悬停网络标签高亮）
+- `reports/report-YYYYMMDD-HHMMSS.md`：Markdown 报告（需求确认单 / 问题清单 / BOM 草稿 / 网络表 / 统计）
+
+### 运行测试
+
+```bash
+PYTHONPATH=src python tests/test_agent.py
+```
+
+当前 6 个测试：正常需求、异常需求、40 MHz 晶振拦截、板框尺寸、基础/扩展库统计、Web 原理图完整性（器件齐全、标签数一致、无重叠）。
 
 README 在功能实现后会补充真实安装步骤、运行命令和各案例预期结果。
 
-## 9. 测试案例计划
+## 9. 测试案例
 
-仓库须包含至少 3 个可运行测试案例。当前计划：
+仓库须包含至少 3 个可运行测试案例。当前 3 个案例都有自动化测试或可复现命令：
 
-1. **正常需求**：生成一个标准最小系统板工程，保存、重开并检查。
-2. **异常需求**：缺少 MCU 或超出支持范围，Agent 应追问或拒绝生成。
-3. **追加改版**：修改板框或接口，保留电路并输出变更记录。
+| 案例 | 输入 | 运行 | 预期 | 实际 |
+|---|---|---|---|---|
+| case-01 正常需求 | STM32F103C8T6 最小系统板，USB-C 5V，60x40mm | `python tests/test_agent.py`（`test_valid_request` / `test_basic_vs_extended` / `test_web_schematic_html`） | 通过；31 器件 / 21 网络 / Web 原理图完整 | 通过 |
+| case-02 异常需求 | 24V 供电 + 无线 + 电机驱动 + 主控随便选 | 同上（`test_invalid_request_blocked` / `test_40mhz_crystal_rejected`） | 拒绝生成，返回问题清单 | 通过 |
+| case-03 改版 | 改板框 60x45mm、加安装孔 | 同上（`test_board_size_override`） | 需求字段更新，设计仍可生成 | 通过 |
 
-测试案例将提供输入、运行命令、预期结果和实际结果。
+测试案例的详细说明见 `tests/cases/` 下的 markdown。
 
 ## 10. 验收标准
 

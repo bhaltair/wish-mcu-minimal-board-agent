@@ -1,0 +1,461 @@
+{
+  "components": [
+    {
+      "designator": "U1",
+      "lcsc_id": "C8734",
+      "name": "STM32F103C8T6",
+      "value": "STM32F103C8T6",
+      "category": "mcu",
+      "footprint": "LQFP-48 (7x7 mm, 0.5 mm pitch)"
+    },
+    {
+      "designator": "J1",
+      "lcsc_id": "C165948",
+      "name": "TYPE-C-31-M-12",
+      "value": "USB-C 5V",
+      "category": "connector",
+      "footprint": "USB-C_SMD-TYPE-C-31-M-12"
+    },
+    {
+      "designator": "F1",
+      "lcsc_id": "C311985",
+      "name": "SCF500mA",
+      "value": "500mA",
+      "category": "fuse",
+      "footprint": "FUSE-SMD_L6.1-W2.6"
+    },
+    {
+      "designator": "D1",
+      "lcsc_id": "C1976994",
+      "name": "VTVS5V0ASMF-M3-08",
+      "value": "5V TVS",
+      "category": "tvs",
+      "footprint": "SMF_L2.8-W1.8-LS3.7-RD"
+    },
+    {
+      "designator": "U2",
+      "lcsc_id": "C82942",
+      "name": "ME6211C33M5G-N",
+      "value": "3.3V",
+      "category": "regulator",
+      "footprint": "SOT-23-5_L3.0-W1.7-P0.95-LS2.8-BL"
+    },
+    {
+      "designator": "U3",
+      "lcsc_id": "C99652",
+      "name": "CH340E",
+      "value": "CH340E",
+      "category": "serial",
+      "footprint": "MSOP-10_L3.0-W3.0-P0.50-LS5.0-BL"
+    },
+    {
+      "designator": "Y1",
+      "lcsc_id": "C6346160",
+      "name": "NX3225GD-8MHZ-EXS00A-CG04874",
+      "value": "8MHz",
+      "category": "crystal_hse",
+      "footprint": "CRYSTAL-SMD_L3.2-W2.5"
+    },
+    {
+      "designator": "Y2",
+      "lcsc_id": "C280830",
+      "name": "NX3215SA-32.768kHz-EXS00A-MU00202",
+      "value": "32.768kHz",
+      "category": "crystal_lse",
+      "footprint": "OSC-SMD_L3.2-W1.5"
+    },
+    {
+      "designator": "C1",
+      "lcsc_id": "C307331",
+      "name": "100nF",
+      "value": "100nF",
+      "category": "cap",
+      "footprint": "0402"
+    },
+    {
+      "designator": "C2",
+      "lcsc_id": "C307331",
+      "name": "100nF",
+      "value": "100nF",
+      "category": "cap",
+      "footprint": "0402"
+    },
+    {
+      "designator": "C3",
+      "lcsc_id": "C307331",
+      "name": "100nF",
+      "value": "100nF",
+      "category": "cap",
+      "footprint": "0402"
+    },
+    {
+      "designator": "C4",
+      "lcsc_id": "C307331",
+      "name": "100nF",
+      "value": "100nF",
+      "category": "cap",
+      "footprint": "0402"
+    },
+    {
+      "designator": "C5",
+      "lcsc_id": "C52923",
+      "name": "1uF",
+      "value": "1uF",
+      "category": "cap",
+      "footprint": "0402"
+    },
+    {
+      "designator": "C6",
+      "lcsc_id": "C52923",
+      "name": "1uF",
+      "value": "1uF",
+      "category": "cap",
+      "footprint": "0402"
+    },
+    {
+      "designator": "C7",
+      "lcsc_id": "C15850",
+      "name": "10uF",
+      "value": "10uF",
+      "category": "cap",
+      "footprint": "0805"
+    },
+    {
+      "designator": "C8",
+      "lcsc_id": "C32949",
+      "name": "10pF",
+      "value": "10pF",
+      "category": "cap_hse",
+      "footprint": "0402"
+    },
+    {
+      "designator": "C9",
+      "lcsc_id": "C32949",
+      "name": "10pF",
+      "value": "10pF",
+      "category": "cap_hse",
+      "footprint": "0402"
+    },
+    {
+      "designator": "C10",
+      "lcsc_id": "C32949",
+      "name": "10pF",
+      "value": "10pF",
+      "category": "cap_lse",
+      "footprint": "0402"
+    },
+    {
+      "designator": "C11",
+      "lcsc_id": "C32949",
+      "name": "10pF",
+      "value": "10pF",
+      "category": "cap_lse",
+      "footprint": "0402"
+    },
+    {
+      "designator": "C12",
+      "lcsc_id": "C307331",
+      "name": "100nF",
+      "value": "100nF",
+      "category": "cap",
+      "footprint": "0402"
+    },
+    {
+      "designator": "R1",
+      "lcsc_id": "C25744",
+      "name": "10k",
+      "value": "10k",
+      "category": "res",
+      "footprint": "0402"
+    },
+    {
+      "designator": "R2",
+      "lcsc_id": "C25744",
+      "name": "10k",
+      "value": "10k",
+      "category": "res",
+      "footprint": "0402"
+    },
+    {
+      "designator": "R3",
+      "lcsc_id": "C25744",
+      "name": "10k",
+      "value": "10k",
+      "category": "res",
+      "footprint": "0402"
+    },
+    {
+      "designator": "R4",
+      "lcsc_id": "C25905",
+      "name": "5.1k",
+      "value": "5.1k",
+      "category": "res",
+      "footprint": "0402"
+    },
+    {
+      "designator": "R5",
+      "lcsc_id": "C25905",
+      "name": "5.1k",
+      "value": "5.1k",
+      "category": "res",
+      "footprint": "0402"
+    },
+    {
+      "designator": "R6",
+      "lcsc_id": "C11702",
+      "name": "1k",
+      "value": "1k",
+      "category": "res",
+      "footprint": "0402"
+    },
+    {
+      "designator": "R7",
+      "lcsc_id": "C11702",
+      "name": "1k",
+      "value": "1k",
+      "category": "res",
+      "footprint": "0402"
+    },
+    {
+      "designator": "D2",
+      "lcsc_id": "C2286",
+      "name": "LED",
+      "value": "RED",
+      "category": "led",
+      "footprint": "LED-SMD_L1.6-W0.8-R-RD"
+    },
+    {
+      "designator": "SW1",
+      "lcsc_id": "C318884",
+      "name": "TS-1187A-B-A-B",
+      "value": "RESET",
+      "category": "switch",
+      "footprint": "SW-SMD_4P-L5.1-W5.1-P3.70-LS6.5-TL_H1.5"
+    },
+    {
+      "designator": "J2",
+      "lcsc_id": "C2691448",
+      "name": "PZ254V-11-04P",
+      "value": "SWD-1x4",
+      "category": "header",
+      "footprint": "HDR-TH_4P-P2.54-V-M"
+    },
+    {
+      "designator": "J3",
+      "lcsc_id": "C2691448",
+      "name": "PZ254V-11-04P",
+      "value": "UART-1x4",
+      "category": "header",
+      "footprint": "HDR-TH_4P-P2.54-V-M"
+    }
+  ],
+  "nets": [
+    {
+      "name": "VBUS",
+      "ports": [
+        "J1.A4B9",
+        "J1.B4A9",
+        "F1.1"
+      ]
+    },
+    {
+      "name": "VBUS_R",
+      "ports": [
+        "F1.2",
+        "D1.1",
+        "U2.1",
+        "C5.1",
+        "R6.1"
+      ]
+    },
+    {
+      "name": "GND",
+      "ports": [
+        "J1.A1B12",
+        "J1.B1A12",
+        "J1.1",
+        "J1.2",
+        "J1.3",
+        "J1.4",
+        "D1.2",
+        "U2.2",
+        "C5.2",
+        "C6.2",
+        "C7.2",
+        "C4.2",
+        "C12.2",
+        "R4.2",
+        "R5.2",
+        "U1.23",
+        "U1.35",
+        "U1.47",
+        "U1.8",
+        "SW1.3",
+        "SW1.4",
+        "R2.2",
+        "R3.2",
+        "U3.5",
+        "C8.2",
+        "C9.2",
+        "C10.2",
+        "C11.2",
+        "J2.4",
+        "J3.4",
+        "D2.2"
+      ]
+    },
+    {
+      "name": "3V3",
+      "ports": [
+        "U2.5",
+        "C6.1",
+        "C7.1",
+        "C12.1",
+        "U1.24",
+        "U1.36",
+        "U1.48",
+        "U1.9",
+        "U1.1",
+        "C1.1",
+        "C2.1",
+        "C3.1",
+        "C4.1",
+        "R1.1",
+        "U3.7",
+        "U3.10",
+        "J2.1",
+        "J3.1"
+      ]
+    },
+    {
+      "name": "NRST",
+      "ports": [
+        "U1.7",
+        "R1.2",
+        "C1.2",
+        "R7.1"
+      ]
+    },
+    {
+      "name": "NRST_KEY",
+      "ports": [
+        "R7.2",
+        "SW1.1",
+        "SW1.2"
+      ]
+    },
+    {
+      "name": "BOOT0",
+      "ports": [
+        "U1.44",
+        "R2.1"
+      ]
+    },
+    {
+      "name": "BOOT1",
+      "ports": [
+        "U1.20",
+        "R3.1"
+      ]
+    },
+    {
+      "name": "CC1",
+      "ports": [
+        "J1.A5",
+        "R4.1"
+      ]
+    },
+    {
+      "name": "CC2",
+      "ports": [
+        "J1.B5",
+        "R5.1"
+      ]
+    },
+    {
+      "name": "USB_DP",
+      "ports": [
+        "J1.A6",
+        "J1.B6",
+        "U3.1"
+      ]
+    },
+    {
+      "name": "USB_DN",
+      "ports": [
+        "J1.A7",
+        "J1.B7",
+        "U3.2"
+      ]
+    },
+    {
+      "name": "USART1_TX",
+      "ports": [
+        "U1.30",
+        "U3.9",
+        "J3.2"
+      ]
+    },
+    {
+      "name": "USART1_RX",
+      "ports": [
+        "U1.31",
+        "U3.8",
+        "J3.3"
+      ]
+    },
+    {
+      "name": "OSC_IN",
+      "ports": [
+        "U1.5",
+        "Y1.1",
+        "C8.1"
+      ]
+    },
+    {
+      "name": "OSC_OUT",
+      "ports": [
+        "U1.6",
+        "Y1.2",
+        "C9.1"
+      ]
+    },
+    {
+      "name": "OSC32_IN",
+      "ports": [
+        "U1.3",
+        "Y2.1",
+        "C10.1"
+      ]
+    },
+    {
+      "name": "OSC32_OUT",
+      "ports": [
+        "U1.4",
+        "Y2.2",
+        "C11.1"
+      ]
+    },
+    {
+      "name": "SWDIO",
+      "ports": [
+        "U1.34",
+        "J2.2"
+      ]
+    },
+    {
+      "name": "SWCLK",
+      "ports": [
+        "U1.37",
+        "J2.3"
+      ]
+    },
+    {
+      "name": "LED_A",
+      "ports": [
+        "R6.2",
+        "D2.1"
+      ]
+    }
+  ]
+}

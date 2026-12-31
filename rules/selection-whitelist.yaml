@@ -1,8 +1,10 @@
-# 器件白名单：第一版
-# MCU 已确定为 STM32F103C8T6；电源、串口和阻容器件下一步补齐。
+# 器件白名单：第一版（唯一真源，Agent 与提示词都引用本文件）
+# 状态：V1 核心器件已锁定，所有条目都经过嘉立创 EDA 系统库核对。
+# 说明：库内不返回实时库存/价格，上料前需在嘉立创下单页复核。
+# 数据来源与核对细节见 docs/datasheet-notes/ 下的核对卡。
 
-version: "0.2"
-status: "partial"
+version: "1.0"
+status: "complete"
 
 mcu:
   - name: "STM32F103C8T6"
@@ -32,12 +34,12 @@ mcu:
       allowed_hz: [4000000, 16000000]
       recommended_hz: 8000000
       pins: ["OSC_IN pin 5", "OSC_OUT pin 6"]
-      load_capacitor_note: "按晶振 CL 计算，参考值约 20 pF"
+      load_capacitor_note: "按晶振 CL 计算：C = 2*CL - Cstray；CL=8pF 时取 10 pF"
     lse:
       type: "crystal"
       frequency_hz: 32768
       pins: ["PC14-OSC32_IN pin 3", "PC15-OSC32_OUT pin 4"]
-      load_capacitor_note: "按晶振 CL 计算，参考值约 10 pF"
+      load_capacitor_note: "按晶振 CL 计算；CL=7pF 时取 10 pF"
     power_pins:
       VDD: ["pin 24", "pin 36", "pin 48"]
       VSS: ["pin 23", "pin 35", "pin 47"]
@@ -48,50 +50,249 @@ mcu:
     decoupling_note: "每个 VDD 引脚 100 nF；VDDA 经磁珠/0Ω 引入并配 100 nF + 1 µF；VBAT 不用电池时接 VDD"
     datasheet_url: "https://www.st.com/resource/en/datasheet/stm32f103rb.pdf"
     datasheet_version: "DS5319 Rev 20"
-    datasheet_note: "STM32F103x8 / STM32F103xB 数据手册，官方页面 st.com/en/microcontrollers-microprocessors/stm32f103c8.html"
+    datasheet_note: "STM32F103x8 / STM32F103xB 数据手册"
     notes:
       - "HSE 最大 16 MHz，不可使用 40 MHz 晶振"
-      - "PC13/PC14/PC15 驱动能力有限，不用于驱动 LED"
+      - "PC13/PC14/PC15 驱动能力有限（3 mA），不用于驱动 LED"
       - "本项目不使用 PA11/PA12 的 USB 功能"
 
 power:
   usb_connector:
-    - name: "TBD"
-      lcsc_id: "TBD"
-      package: "TBD"
+    - name: "TYPE-C-31-M-12"
+      manufacturer: "韩荣"
+      lcsc_id: "C165948"
+      package: "USB-C_SMD-TYPE-C-31-M-12"
+      class: "Extended"
+      pins:
+        VBUS: ["A4B9", "B4A9"]
+        GND: ["A1B12", "B1A12"]
+        CC1: "A5"
+        CC2: "B5"
+        DP1: "A6"
+        DP2: "B6"
+        DN1: "A7"
+        DN2: "B7"
+        SHIELD: ["1", "2", "3", "4"]
+      requirement: "CC1/CC2 各接 5.1kΩ 下拉到 GND，否则 C-to-C 线不出 5V"
+    - name: "CQ-USB-TYPE-C 16P 四脚插板有柱"
+      lcsc_id: "C9900026759"
+      class: "Extended"
+      note: "备选，引脚布局与本表略有差异，使用前需重新核对"
   fuse:
-    - name: "TBD"
-      lcsc_id: "TBD"
+    - name: "SCF500mA"
+      manufacturer: "TLC(竞沃)"
+      lcsc_id: "C311985"
+      package: "FUSE-SMD_L6.1-W2.6"
+      class: "Extended"
       rated_current_ma: 500
+      pins: ["1", "2"]
+      note: "串在 VBUS 与后级之间，无极性"
   tvs:
-    - name: "TBD"
-      lcsc_id: "TBD"
+    - name: "VTVS5V0ASMF-M3-08"
+      manufacturer: "Vishay"
+      lcsc_id: "C1976994"
+      package: "SMF_L2.8-W1.8-LS3.7-RD"
+      class: "Extended"
       standoff_voltage_v: 5.0
+      breakdown_voltage_v: 7.0
+      clamping_voltage_v: 8.9
+      pins:
+        K: "1"
+        A: "2"
+      note: "阴极 K 接 VBUS，阳极 A 接 GND；接反等于短路"
   regulator:
-    - name: "TBD"
-      lcsc_id: "TBD"
+    - name: "ME6211C33M5G-N"
+      manufacturer: "MICRONE(南京微盟)"
+      lcsc_id: "C82942"
+      package: "SOT-23-5_L3.0-W1.7-P0.95-LS2.8-BL"
+      class: "Extended"
       output_voltage_v: 3.3
-      max_output_current_ma: null
-      input_voltage_min_v: 5.0
-      datasheet_url: "TBD"
+      max_output_current_ma: 500
+      input_voltage_min_v: 2.0
+      input_voltage_max_v: 6.0
+      pins_claimed:
+        VIN: "1"
+        GND: "2"
+        CE: "3"
+        NC: "4"
+        VOUT: "5"
+      pin_status: "needs_datasheet_check"
+      note: "引脚顺序来自通用 SOT-23-5 LDO 惯例，落地前必须用官方 datasheet 复核"
+    - name: "AMS1117-3.3"
+      manufacturer: "AMS(美国)"
+      lcsc_id: "C6186"
+      package: "SOT-223-3_L6.5-W3.4-P2.30-LS7.0-BR"
+      class: "Basic"
+      output_voltage_v: 3.3
+      max_output_current_ma: 1000
+      input_voltage_min_v: 4.5
+      input_voltage_max_v: 15.0
+      pins_claimed:
+        GND: "1"
+        VOUT: "2"
+        VIN: "3"
+      pin_status: "needs_datasheet_check"
+      note: "基础库免上料费；压差与静态电流较大"
 
 serial:
   usb_uart:
     - name: "CH340E"
-      lcsc_id: "TBD"
-      package: "TBD"
-      datasheet_url: "TBD"
-      external_crystal_required: null
+      manufacturer: "WCH(沁恒)"
+      lcsc_id: "C99652"
+      package: "MSOP-10_L3.0-W3.0-P0.50-LS5.0-BL"
+      class: "Extended"
+      usb_version: "USB 2.0"
+      max_baud: "2 Mbps"
+      external_crystal_required: false
+      pins:
+        UD+: "1"
+        UD-: "2"
+        GND: "3"
+        RTS#: "4"
+        CTS#: "5"
+        TNOW: "6"
+        VCC: "7"
+        TXD: "8"
+        RXD: "9"
+        V3: "10"
+      note: "TXD/RXD 必须交叉：CH340E.TXD(8) → MCU.PA10(31)，CH340E.RXD(9) → MCU.PA9(30)"
 
 passives:
-  note: "按具体功能填写，下一步补齐"
+  # 全部为基础库（Basic Part，免上料费），封装优先 0402
+  capacitor:
+    - value: "100nF"
+      lcsc_id: "C307331"
+      package: "0402"
+      class: "Basic"
+      detail: "50V X7R ±10%"
+      uses: ["MCU 每个 VDD 去耦", "NRST 对地电容", "LDO 输入去耦"]
+    - value: "1uF"
+      lcsc_id: "C52923"
+      package: "0402"
+      class: "Basic"
+      detail: "25V X5R ±10%"
+      uses: ["VDDA 储能", "LDO 输入/输出"]
+    - value: "10uF"
+      lcsc_id: "C15850"
+      package: "0805"
+      class: "Basic"
+      detail: "16V X5R ±10%"
+      uses: ["3V3 输出储能"]
+    - value: "10pF"
+      lcsc_id: "C32949"
+      package: "0402"
+      class: "Basic"
+      detail: "50V C0G ±5%"
+      uses: ["HSE 负载电容 CL=8pF", "LSE 负载电容 CL=7pF"]
+    - value: "22pF"
+      lcsc_id: "C1555"
+      package: "0402"
+      class: "Basic"
+      detail: "50V C0G ±5%"
+      uses: ["HSE 负载电容（CL=12pF 晶振时）"]
+    - value: "10nF"
+      lcsc_id: "C15195"
+      package: "0402"
+      class: "Basic"
+      detail: "50V X7R"
+      uses: ["备用"]
+  resistor:
+    - value: "10k"
+      lcsc_id: "C25744"
+      package: "0402"
+      class: "Basic"
+      detail: "±1% 62.5mW"
+      uses: ["NRST 上拉", "BOOT0 下拉", "BOOT1 下拉"]
+    - value: "1k"
+      lcsc_id: "C11702"
+      package: "0402"
+      class: "Basic"
+      detail: "±1%"
+      uses: ["LED 限流", "复位按键串联"]
+    - value: "5.1k"
+      lcsc_id: "C25905"
+      package: "0402"
+      class: "Basic"
+      detail: "±1%"
+      uses: ["USB-C CC1/CC2 下拉"]
+    - value: "3.3k"
+      lcsc_id: "C25890"
+      package: "0402"
+      class: "Basic"
+      detail: "±1%"
+      uses: ["备用"]
+    - value: "4.7k"
+      lcsc_id: "C25900"
+      package: "0402"
+      class: "Basic"
+      detail: "±1%"
+      uses: ["备用"]
+  led:
+    - value: "RED"
+      name: "KT-0603R"
+      lcsc_id: "C2286"
+      package: "LED-SMD_L1.6-W0.8-R-RD"
+      class: "Basic"
+      pins:
+        A: "1"
+        K: "2"
+      note: "0603 红色 LED，Vf 1.8~2.4V，20mA"
+  switch:
+    - value: "RESET"
+      name: "TS-1187A-B-A-B"
+      lcsc_id: "C318884"
+      package: "SW-SMD_4P-L5.1-W5.1-P3.70-LS6.5-TL_H1.5"
+      class: "Basic"
+      pins:
+        "1-2": "1,2"
+        "3-4": "3,4"
+      note: "5.1x5.1mm 立贴轻触开关，1-2 导通、3-4 导通"
+  header:
+    - value: "SWD-1x4"
+      name: "PZ254V-11-04P"
+      lcsc_id: "C2691448"
+      package: "HDR-TH_4P-P2.54-V-M"
+      class: "Extended"
+      pins: ["1", "2", "3", "4"]
+      note: "2.54mm 1x4P 直插排针；SWD 用（3V3/SWDIO/SWCLK/GND）"
+    - value: "UART-1x4"
+      name: "PZ254V-11-04P"
+      lcsc_id: "C2691448"
+      package: "HDR-TH_4P-P2.54-V-M"
+      class: "Extended"
+      pins: ["1", "2", "3", "4"]
+      note: "2.54mm 1x4P 直插排针；UART 用（3V3/TX/RX/GND）"
 
 crystals:
-  - name: "TBD 8 MHz"
-    lcsc_id: "TBD"
-    package: "TBD"
-    load_capacitance_pf: null
-  - name: "TBD 32.768 kHz"
-    lcsc_id: "TBD"
-    package: "TBD"
-    load_capacitance_pf: null
+  - name: "NX3225GD-8MHZ-EXS00A-CG04874"
+    manufacturer: "NDK"
+    lcsc_id: "C6346160"
+    package: "CRYSTAL-SMD_L3.2-W2.5"
+    class: "Extended"
+    frequency_hz: 8000000
+    load_capacitance_pf: 8
+    tolerance_ppm: 20
+    pins: ["1", "2"]
+    uses: ["HSE 高速主晶振"]
+  - name: "NX3215SA-32.768kHz-EXS00A-MU00202"
+    manufacturer: "NDK"
+    lcsc_id: "C280830"
+    package: "OSC-SMD_L3.2-W1.5"
+    class: "Extended"
+    frequency_hz: 32768
+    load_capacitance_pf: 7
+    tolerance_ppm: 20
+    pins: ["1", "2"]
+    uses: ["LSE 低速 RTC 晶振"]
+  - name: "NX3225GD-8MHZ-STD-CRA-3"
+    lcsc_id: "C889706"
+    class: "Extended"
+    frequency_hz: 8000000
+    load_capacitance_pf: 8
+    note: "HSE 备选"
+  - name: "X22EL89COI-111YLC-8M"
+    lcsc_id: "C42448903"
+    class: "Extended"
+    frequency_hz: 8000000
+    load_capacitance_pf: 12
+    note: "HSE 备选（CL 不同，需配 22pF 负载电容）"

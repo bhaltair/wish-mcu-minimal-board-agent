@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.3.0] - 2026-12-31
+
+### Added
+
+- `src/wish_mcu_agent/svg.py`：BoardDesign → 自包含 HTML 原理图（内联 SVG，零依赖）
+  - 5 个功能区块（电源输入 / 稳压 / 主控 / 时钟 / 接口指示），区块与器件尺寸自适应
+  - 每个引脚画短引线 + 网络标签，同网名同色；悬停高亮同名网络
+  - 校验：31 个器件本体 0 重叠、102 个网络标签均在画框内
+- CLI 新增 `--html FILE`（输出 Web 原理图）与 `--design-json FILE`（输出 design.json 中间产物）
+- 单元测试新增 `test_web_schematic_html`（器件齐全、网络标签数一致、无重叠）
+- 方案结论：参考 openLuat/airhardware 的“design.json 唯一事实来源 + 门禁 + 回读比对”，
+  走 `BoardDesign → design.json → 渲染/写工程 → 回读比对` 的中间层路线
+
+### Changed
+
+- README 更新“当前已完成”“快速开始”“测试案例”三节
+
 ## [0.2.0] - 2026-12-31
 
 ### Changed
