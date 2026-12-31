@@ -1,28 +1,62 @@
-# 器件白名单：第一版占位结构
-# TODO: 选定第一颗 MCU 后填写真实型号、立创编号、封装和 datasheet 信息。
+# 器件白名单：第一版
+# MCU 已确定为 STM32F103C8T6；电源、串口和阻容器件下一步补齐。
 
-version: "0.1"
-status: "draft"
+version: "0.2"
+status: "partial"
 
 mcu:
-  - name: "TBD"
-    lcsc_id: "TBD"
-    package: "TBD"
-    supply_voltage_min_v: null
-    supply_voltage_max_v: null
+  - name: "STM32F103C8T6"
+    manufacturer: "STMicroelectronics"
+    lcsc_id: "C8734"
+    package: "LQFP-48 (7x7 mm, 0.5 mm pitch)"
+    core: "Arm Cortex-M3"
+    max_frequency_mhz: 72
+    flash_kb: 64
+    ram_kb: 20
+    supply_voltage_min_v: 2.0
+    supply_voltage_max_v: 3.6
     system_voltage_v: 3.3
-    max_current_ma: null
     debug_interface: "SWD"
-    uart_pins: []
-    crystal_required: true
-    crystal_values_hz: []
-    load_capacitor_note: "按 datasheet 确认"
-    datasheet_url: "TBD"
-    datasheet_version: "TBD"
+    debug_pins:
+      SWDIO: "PA13 (pin 34)"
+      SWCLK: "PA14 (pin 37)"
+      NRST: "pin 7"
+    uart_pins:
+      USART1_TX: "PA9 (pin 30)"
+      USART1_RX: "PA10 (pin 31)"
+    boot_pins:
+      BOOT0: "pin 44"
+      BOOT1: "PB2 (pin 20)"
+    hse:
+      type: "crystal"
+      allowed_hz: [4000000, 16000000]
+      recommended_hz: 8000000
+      pins: ["OSC_IN pin 5", "OSC_OUT pin 6"]
+      load_capacitor_note: "按晶振 CL 计算，参考值约 20 pF"
+    lse:
+      type: "crystal"
+      frequency_hz: 32768
+      pins: ["PC14-OSC32_IN pin 3", "PC15-OSC32_OUT pin 4"]
+      load_capacitor_note: "按晶振 CL 计算，参考值约 10 pF"
+    power_pins:
+      VDD: ["pin 24", "pin 36", "pin 48"]
+      VSS: ["pin 23", "pin 35", "pin 47"]
+      VDDA: "pin 9"
+      VSSA: "pin 8"
+      VBAT: "pin 1"
+    vcap_required: false
+    decoupling_note: "每个 VDD 引脚 100 nF；VDDA 经磁珠/0Ω 引入并配 100 nF + 1 µF；VBAT 不用电池时接 VDD"
+    datasheet_url: "https://www.st.com/resource/en/datasheet/stm32f103rb.pdf"
+    datasheet_version: "DS5319 Rev 20"
+    datasheet_note: "STM32F103x8 / STM32F103xB 数据手册，官方页面 st.com/en/microcontrollers-microprocessors/stm32f103c8.html"
+    notes:
+      - "HSE 最大 16 MHz，不可使用 40 MHz 晶振"
+      - "PC13/PC14/PC15 驱动能力有限，不用于驱动 LED"
+      - "本项目不使用 PA11/PA12 的 USB 功能"
 
 power:
   usb_connector:
-    - name: "USB-C 16P"
+    - name: "TBD"
       lcsc_id: "TBD"
       package: "TBD"
   fuse:
@@ -50,4 +84,14 @@ serial:
       external_crystal_required: null
 
 passives:
-  note: "按具体功能填写，不在第一版预置未知型号"
+  note: "按具体功能填写，下一步补齐"
+
+crystals:
+  - name: "TBD 8 MHz"
+    lcsc_id: "TBD"
+    package: "TBD"
+    load_capacitance_pf: null
+  - name: "TBD 32.768 kHz"
+    lcsc_id: "TBD"
+    package: "TBD"
+    load_capacitance_pf: null

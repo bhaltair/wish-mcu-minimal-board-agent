@@ -65,12 +65,12 @@
 
 | 类别 | 数量要求 | 备注 |
 |---|---|---|
-| MCU | 1 | 白名单，确定型号和封装 |
+| MCU | 1 | 白名单：STM32F103C8T6（C8734，LQFP-48） |
 | USB-C 连接器 | 1 | 16P 或 6P 仅供电，按需求选 |
 | 电源保护 | 1 组 | 保险丝/自恢复保险；按需要加 ESD |
 | 稳压器 | 1 | 5V 转 3.3V，输出能力满足 MCU 和外设 |
 | 去耦电容 | 每个电源脚 1 个 + 总储能 | 位置和容值需检查 |
-| 晶振 | 0 或 1 | 按 MCU 要求；有内部时钟则可不放 |
+| 晶振 | 2 | 8 MHz HSE + 32.768 kHz LSE（STM32F103C8T6，HSE 上限 16 MHz） |
 | 复位电路 | 1 组 | 按键 + 上拉/RC 或专用复位芯片 |
 | 调试接口 | 1 | SWD 排针 |
 | 串口 | 1 | USB-UART 或 UART 排针 |
@@ -95,8 +95,8 @@
 
 ```yaml
 - category: MCU
-  name: 待定
-  lcsc_id: Cxxxxxx
+  name: STM32F103C8T6
+  lcsc_id: C8734
   package: LQFP-48
   supply_voltage: [2.0, 3.6]
   recommended_input: 3.3
