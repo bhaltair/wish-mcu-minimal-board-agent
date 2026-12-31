@@ -73,7 +73,7 @@ def test_basic_vs_extended():
     assert r.design
     st = r.statistics
     assert st["basic_parts"] >= 8
-    assert st["components"] == 31
+    assert st["components"] == 30
 
 
 def test_web_schematic_html():

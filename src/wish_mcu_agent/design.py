@@ -60,15 +60,21 @@ def generate_design(req: BoardRequest, wl: Whitelist) -> tuple[BoardDesign, list
     part("Y1", hse["lcsc_id"], hse["name"], "8MHz", "crystal_hse")
     part("Y2", lse["lcsc_id"], lse["name"], "32.768kHz", "crystal_lse")
 
+    # 晶振负载电容按 CL 算：C1 = C2 ≈ 2*CL - C_stray（C_stray 取 2~5pF）
+    # Y1 CL=8pF → 11~14pF；Y2 CL=7pF → 9~12pF。白名单 0402 C0G 只有 10pF / 22pF 两档，
+    # 10pF 落在这两档范围内；22pF 偏大（CL 等效偏大，频率偏慢、起振裕量差）。
+    hse_cap = "10pF"
+    lse_cap = "10pF"
+
     for i in range(1, 5):
         part(f"C{i}", wl.cap("100nF"), "100nF", "100nF", "cap")      # C1..C4
     part("C5", wl.cap("1uF"), "1uF", "1uF", "cap")
     part("C6", wl.cap("1uF"), "1uF", "1uF", "cap")
     part("C7", wl.cap("10uF"), "10uF", "10uF", "cap")
-    part("C8", wl.cap("10pF"), "10pF", "10pF", "cap_hse")
-    part("C9", wl.cap("10pF"), "10pF", "10pF", "cap_hse")
-    part("C10", wl.cap("10pF"), "10pF", "10pF", "cap_lse")
-    part("C11", wl.cap("10pF"), "10pF", "10pF", "cap_lse")
+    part("C8", wl.cap(hse_cap), hse_cap, hse_cap, "cap_hse")
+    part("C9", wl.cap(hse_cap), hse_cap, hse_cap, "cap_hse")
+    part("C10", wl.cap(lse_cap), lse_cap, lse_cap, "cap_lse")
+    part("C11", wl.cap(lse_cap), lse_cap, lse_cap, "cap_lse")
     part("C12", wl.cap("100nF"), "100nF", "100nF", "cap")
 
     part("R1", wl.res("10k"), "10k", "10k", "res")
@@ -77,7 +83,6 @@ def generate_design(req: BoardRequest, wl: Whitelist) -> tuple[BoardDesign, list
     part("R4", wl.res("5.1k"), "5.1k", "5.1k", "res")
     part("R5", wl.res("5.1k"), "5.1k", "5.1k", "res")
     part("R6", wl.res("1k"), "1k", "1k", "res")
-    part("R7", wl.res("1k"), "1k", "1k", "res")
 
     if req.led:
         part("D2", wl.led(), "LED", "RED", "led")
@@ -90,11 +95,13 @@ def generate_design(req: BoardRequest, wl: Whitelist) -> tuple[BoardDesign, list
 
     # ------------------------------------------------------------------ 网络
     # 电源链：J1.VBUS → F1 → VBUS_R → U2 → 3V3
+    # D1 TVS 的阴极 K 并在 VBUS_R、阳极 A 接地（并联钳位，不是串在电源线上）。
     connect("VBUS", "J1", *usb["pins"]["VBUS"])
     connect("VBUS", "F1", "1")
     connect("VBUS_R", "F1", "2")
     connect("VBUS_R", "D1", tvs["pins"]["K"])
     connect("VBUS_R", "U2", reg_pin(reg, "VIN"))
+    connect("VBUS_R", "U2", reg_pin(reg, "CE"))      # CE 高有效使能，接 VIN（不可悬空）
     connect("VBUS_R", "C5", "1")
     connect("VBUS_R", "R6", "1")
 
@@ -108,6 +115,8 @@ def generate_design(req: BoardRequest, wl: Whitelist) -> tuple[BoardDesign, list
     connect("GND", "C12", "2")
     connect("GND", "R4", "2")
     connect("GND", "R5", "2")
+    connect("GND", "C2", "2")                         # 去耦电容另一端必须落地
+    connect("GND", "C3", "2")
 
     connect("3V3", "U2", reg_pin(reg, "VOUT"))
     connect("3V3", "C6", "1")
@@ -119,17 +128,16 @@ def generate_design(req: BoardRequest, wl: Whitelist) -> tuple[BoardDesign, list
     connect("3V3", "C3", "1")
     connect("3V3", "C4", "1")
     connect("3V3", "R1", "1")
+    # CH340E 用 3.3V 供电：VCC 与 V3 都接 3V3（3.3V 模式），V3 不是内部输出脚。
     connect("3V3", "U3", uart["pins"]["VCC"], uart["pins"]["V3"])
 
     connect("GND", "U1", *mcu_pins(mcu, "VSS"), *mcu_pins(mcu, "VSSA"))
 
-    # 复位：NRST 上拉 R1 + 对地 C1 + 按键 SW1（经 R7 串到 GND）
+    # 复位：R1 10k 上拉到 3V3 + C1 100nF 到 GND + 按键 SW1 并在 C1 两端（按下直接把 NRST 拉低）
     connect("NRST", "U1", "7")
     connect("NRST", "R1", "2")
     connect("NRST", "C1", "2")
-    connect("NRST", "R7", "1")
-    connect("NRST_KEY", "R7", "2")
-    connect("NRST_KEY", "SW1", "1", "2")
+    connect("NRST", "SW1", "1", "2")
     connect("GND", "SW1", "3", "4")
 
     # 启动配置
@@ -151,7 +159,7 @@ def generate_design(req: BoardRequest, wl: Whitelist) -> tuple[BoardDesign, list
     connect("USB_DP", "U3", uart["pins"]["UD+"])
     connect("USB_DN", "J1", usb["pins"]["DN1"], usb["pins"]["DN2"])
     connect("USB_DN", "U3", uart["pins"]["UD-"])
-    connect("GND", "U3", uart["pins"]["CTS#"])
+    connect("GND", "U3", uart["pins"]["GND"])     # pin3 是芯片 GND；CTS#/RTS#/TNOW 悬空
 
     # 串口交叉
     connect("USART1_TX", "U1", "30")

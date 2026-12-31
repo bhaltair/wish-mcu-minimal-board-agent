@@ -8,6 +8,19 @@ from __future__ import annotations
 from .models import BoardDesign, GenerationResult, ValidationIssue
 
 
+def _ce_pin_of(lcsc_id: str) -> str | None:
+    """查白名单里稳压器的 CE 脚位（SOT-23-5 惯例在 pins_claimed 里定义）。"""
+    try:
+        from .whitelist import Whitelist
+        wl = Whitelist()
+        item = wl._by_lcsc.get(lcsc_id) or {}
+        pins = item.get("pins_claimed") or item.get("pins") or {}
+        ce = pins.get("CE")
+        return str(ce) if ce is not None else None
+    except Exception:  # noqa: BLE001 白名单缺失时跳过（不阻断检查）
+        return None
+
+
 def _pin_nets(design: BoardDesign) -> dict[str, str | None]:
     """位号.引脚 -> 网络名"""
     out: dict[str, str | None] = {}
@@ -111,6 +124,49 @@ def check_design(design: BoardDesign) -> list[ValidationIssue]:
     for name, net in design.nets.items():
         if len(net.ports) < 2:
             warn("SINGLE_PORT_NET", f"网络 {name} 只有 {len(net.ports)} 个连接点: {net.ports}")
+
+    # 11. 无源器件必须有两条支路（两端都进网表）：
+    #     电阻/电容/二极管/晶振只有一脚在网络里 = 悬空，等于没接上。
+    #     例：去耦电容只接了 3V3 没接 GND、TVS 只接了一端、LED 阴极悬空。
+    for c in design.components.values():
+        if c.category not in ("cap", "cap_hse", "cap_lse", "res", "led", "crystal_hse", "crystal_lse"):
+            continue
+        unconnected = [p for p in ("1", "2") if f"{c.designator}.{p}" not in pin_net]
+        if unconnected:
+            err(
+                "COMPONENT_OPEN",
+                f"{c.designator}（{c.value or c.name}）引脚 {'/'.join(unconnected)} 未连接（悬空/单端）",
+                field=c.designator,
+            )
+
+    # 12. 稳压器 CE 使能脚（高有效）不能悬空：必须接 VIN（或独立使能网络）
+    #     ME6211 等 SOT-23-5 LDO 的 CE 悬空可能没有输出。
+    #     引脚表来自白名单 pins_claimed（SOT-23-5 惯例），只有存在 CE 定义时才查。
+    for c in design.components.values():
+        if c.category != "regulator" or not c.lcsc_id:
+            continue
+        ce_pin = _ce_pin_of(c.lcsc_id)
+        if ce_pin is not None and pin_net.get(f"{c.designator}.{ce_pin}") is None:
+            err("REGULATOR_CE_FLOATING", f"{c.designator} 使能脚 CE({ce_pin}) 悬空，需接 VIN")
+
+    # 13. 复位按键应直接并在 NRST 上（按下直接把 NRST 拉低）
+    if "SW1" in design.components and "NRST" in design.nets:
+        nrst = design.nets["NRST"].ports
+        if "SW1.1" not in nrst and "SW1.2" not in nrst:
+            err("RESET_BUTTON_OPEN", "复位按键 SW1 未直接接在 NRST 上（按下无法拉低 NRST）")
+
+    # 14. 指示灯回路：LED 阳极接限流电阻、阴极接 GND；电阻另一端接电源
+    if "D2" in design.components:
+        anode_net = pin_net.get("D2.1")
+        cathode_net = pin_net.get("D2.2")
+        if cathode_net != "GND":
+            err("LED_OPEN_CIRCUIT", f"LED D2 阴极(2) 未接 GND（当前: {cathode_net}）")
+        if anode_net in (None, "GND"):
+            err("LED_OPEN_CIRCUIT", f"LED D2 阳极(1) 未接限流电阻（当前: {anode_net}）")
+        else:
+            anode_ports = design.nets[anode_net].ports if anode_net in design.nets else []
+            if "R6.2" not in anode_ports:
+                err("LED_LIMITER_MISSING", f"LED 阳极网络 {anode_net} 未串限流电阻 R6")
 
     return issues
 

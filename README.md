@@ -65,7 +65,7 @@
 - 已验证本地工程 PCB 打开与 PCB DRC
 - 已整理第一版设计基线和规则文件
 - **需求解析 → 设计稿（BoardDesign）→ 规则检查 → Markdown 报告** 全链路可跑（`python -m wish_mcu_agent`）
-- **Web 原理图**：`--html` 输出自包含 HTML（内联 SVG），5 个功能区块、31 器件、21 网络，悬停网络标签可高亮
+- **Web 原理图**：`--html` 输出自包含 HTML（内联 SVG），6 个功能区块、30 器件、20 网络，悬停网络标签可高亮
 - **design.json**：`--design-json` 输出中间产物（器件 + 网络表），作为渲染与后续写工程的唯一事实来源
 - 单元测试 6/6 通过（`PYTHONPATH=src python tests/test_agent.py`）
 - 参考 openLuat/airhardware 的做法：中间层 + 门禁 + 回读比对（见下“技术方案”）
@@ -207,13 +207,28 @@ PYTHONPATH=src python tests/test_agent.py
 
 README 在功能实现后会补充真实安装步骤、运行命令和各案例预期结果。
 
+### 写入嘉立创 EDA 工程并回读校验（v9）
+
+```bash
+PYTHONPATH=src python -m wish_mcu_agent.eda_writer \
+  --session <lceda-pro 会话> --project <工程 UUID> \
+  --design-json reports/design.json --out v9_write.json --verify
+```
+
+v9 实测（工程 `wish-mcu-v9-1798728693557`）：
+
+- 写入 30 器件 / 103 条带网名 stub（103/103 成功）/ 6 个功能区块
+- 回读网表逐引脚比对：103 个已接引脚与 design.json **0 差异**；20 个网络 0 差异，0 个单端口网络
+- 原理图 DRC：仅 2 组 `CHECKFLOATPIN`（设计上未使用的 34 个引脚：U1 未用 IO、J1 SBU1/SBU2、U2.4、U3 RTS#/CTS#/TNOW），无越界、无网格告警、无网络冲突
+- `tools/viewer_export.mjs` 导出 `reports/v9-schematic.svg`（1155×816），30 个位号齐全
+
 ## 9. 测试案例
 
 仓库须包含至少 3 个可运行测试案例。当前 3 个案例都有自动化测试或可复现命令：
 
 | 案例 | 输入 | 运行 | 预期 | 实际 |
 |---|---|---|---|---|
-| case-01 正常需求 | STM32F103C8T6 最小系统板，USB-C 5V，60x40mm | `python tests/test_agent.py`（`test_valid_request` / `test_basic_vs_extended` / `test_web_schematic_html`） | 通过；31 器件 / 21 网络 / Web 原理图完整 | 通过 |
+| case-01 正常需求 | STM32F103C8T6 最小系统板，USB-C 5V，60x40mm | `python tests/test_agent.py`（`test_valid_request` / `test_basic_vs_extended` / `test_web_schematic_html`） | 通过；30 器件 / 20 网络 / Web 原理图完整 | 通过 |
 | case-02 异常需求 | 24V 供电 + 无线 + 电机驱动 + 主控随便选 | 同上（`test_invalid_request_blocked` / `test_40mhz_crystal_rejected`） | 拒绝生成，返回问题清单 | 通过 |
 | case-03 改版 | 改板框 60x45mm、加安装孔 | 同上（`test_board_size_override`） | 需求字段更新，设计仍可生成 | 通过 |
 

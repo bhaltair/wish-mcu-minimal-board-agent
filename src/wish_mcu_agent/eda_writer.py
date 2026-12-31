@@ -27,13 +27,30 @@ from .models import BoardDesign
 
 def run_lceda(code: str, session: str, timeout: int = 120_000) -> dict[str, Any]:
     """调用 lceda-pro invoke，返回解析后的 JSON。"""
-    proc = subprocess.run(
-        ["lceda-pro", "invoke", "--session", session, "--code", code, "--timeout", str(timeout)],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-    )
+    # 代码超过 ~12000 字符走 --code-file，避开 Windows 命令行长度上限（~32KB）
+    if len(code) > 12000:
+        import os
+        import tempfile
+
+        fd, path = tempfile.mkstemp(suffix=".js", text=True)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(code)
+            cmd = ["lceda-pro", "invoke", "--session", session, "--code-file", path, "--timeout", str(timeout)]
+            proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        finally:
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
+    else:
+        proc = subprocess.run(
+            ["lceda-pro", "invoke", "--session", session, "--code", code, "--timeout", str(timeout)],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
     text = (proc.stdout or "").strip()
     last = None
     for line in text.splitlines():
@@ -47,25 +64,36 @@ def run_lceda(code: str, session: str, timeout: int = 120_000) -> dict[str, Any]
 
 # ---------------------------------------------------------------------- 布局
 # A4 图框：titleBlockData 实测 Width=1170 / Height=825（图纸坐标单位 10mil）。
+# 图框右下角有标题栏（占用 [460,1160] × [10,190]），功能区块只排在其上方。
 SHEET_W, SHEET_H = 1170, 825
 MARGIN = 40        # 器件外接框离图纸边的最小距离
-GAP_X, GAP_Y = 30, 24
-MIN_HALF_H = 18    # 小器件（容阻）半高下限：给位号/网络名留位置
-MAX_ROW_H = 240    # 单行最高 240（U1 外接高 230），超过就换行
 GRID = 5           # 原理图网格 5（10mil × 5）；坐标不落网格会报 NETOBJECTONGRID
-BLOCK_GAP = 20     # 两个功能区之间的间距
-BLOCK_PAD = 14     # 区块边框到器件的内边距
-BLOCK_TITLE_H = 24  # 区块标题行高（标题文字画在边框内顶部）
+STUB_LEN = 50      # 引脚外伸短线长度：蓝色网名画在 stub 上方，stub 要盖住最长网名（9 字符约 56）
+GAP_X = 20         # 同行器件间距（每个器件的外接宽已含两侧 stub，20 只是视觉留白）
+ROW_GAP = 16       # 行间距
+BLOCK_GAP = 16     # 两个功能区之间的间距
+BLOCK_PAD = 12     # 区块边框到器件的内边距
+BLOCK_TITLE_H = 20  # 区块标题行高（标题文字画在边框内顶部）
+MIN_HALF_H = 18    # 小器件（容阻）半高下限：给位号/网名留位置
+MAX_ROW_H = 240    # 单行最高 240（U1 外接高 230），超过就换行
+VERTICAL_ROTATION = 90  # （可选）两脚器件竖放时的旋转角；当前全部横放，保留给特殊场景
+VERTICAL_CATEGORIES: set[str] = set()   # 需要竖放的器件类别：当前无（竖放后网名上下伸出，行距要求过高）
+OVERLAY_CATEGORIES: set[str] = set()
+TITLE_BLOCK = (460, 10, 1160, 190)      # 标题栏占位（x0,y0,x1,y1），区块不得进入
+STUB_OVERRIDES = {"J1": 100}  # 引脚号特别长的器件（USB-C 的 A1B12…）加长 stub，让网名避开引脚号
+HEADER_EXTRA_H = 12           # 排针（header）的位号/型号文字画在符号下方，多留一点行高
+FLOAT_W = 400                 # 放在左下角（标题栏左侧）的区块宽度
 
 # 功能分块：每个区块一块矩形边框 + 一行区名，器件只排在自己区块内。
-# 列布局沿用项目的设计结构：左列 = 电源/稳压/时钟，右列 = 主控/接口。
-# (标题, 器件列表, 列号 0/1)；列内自上而下按列表顺序。
+# 列布局：左列 = 电源输入/稳压/时钟，右列 = 主控/接口。
+# (标题, 器件列表, 列号 0/1)；列内自上而下按列表顺序，块内按行自动折行。
 FUNCTION_BLOCKS: list[tuple[str, list[str], int]] = [
     ("A · 电源输入 USB-C 5V", ["J1", "F1", "D1", "R4", "R5", "C5"], 0),
     ("B · 稳压 3.3V", ["U2", "C6", "C7", "C12"], 0),
-    ("D · 时钟 8MHz / 32.768kHz", ["Y1", "Y2", "C8", "C9", "C10", "C11"], 0),
-    ("C · 主控 STM32F103C8T6", ["U1", "C1", "C2", "C3", "C4", "R1", "R2", "R3", "R7", "SW1"], 1),
-    ("E · 接口 / 指示", ["U3", "J2", "J3", "R6", "D2"], 1),
+    ("D · 时钟 8MHz / 32.768kHz", ["Y1", "C8", "C9", "Y2", "C10", "C11"], 0),
+    ("C · 主控 STM32F103C8T6", ["U1", "SW1", "C1", "C2", "C3", "C4", "R1", "R2", "R3"], 1),
+    ("E · 接口 / 指示", ["U3", "R6", "D2"], 1),
+    ("F · 调试 / 串口排针", ["J2", "J3"], -1),   # -1 = 左下方块（标题栏左侧）
 ]
 
 
@@ -74,30 +102,46 @@ def _snap(v: float) -> int:
     return int(round(v / GRID) * GRID)
 
 
-def _measure_block(half_sizes: list[tuple[int, int]], inner_max: int) -> tuple[list[list], int, int]:
-    """在给定可用宽度内折行，返回 (行列表, 块宽, 块高)。
+def _effective_half(hw: int, hh: int, rotate: bool) -> tuple[int, int]:
+    """器件占位半宽/半高。
 
-    half_sizes[i] = (half_w, half_h)。行高 = 本行最高器件外接高；
-    块宽/块高包含边框内边距与标题行。
+    两侧各预留 STUB_LEN 给引脚短线和蓝色网名（网名画在 stub 上方）；
+    半高不低于 MIN_HALF_H，保证上下行之间有位号/文字的位置。
     """
-    rows: list[list[tuple[int, int]]] = []
-    cur: list[tuple[int, int]] = []
-    for hw, hh in half_sizes:
-        hh = max(hh, MIN_HALF_H)
-        row_w = sum(2 * x[0] for x in cur) + GAP_X * len(cur)
-        row_h = max([2 * x[1] for x in cur] + [2 * hh])
-        if cur and (row_w + 2 * hw > inner_max or row_h > MAX_ROW_H):
+    if rotate:
+        return (max(hh, MIN_HALF_H), max(hw, MIN_HALF_H) + STUB_LEN)
+    return (hw + STUB_LEN, max(hh, MIN_HALF_H))
+
+
+def _measure_block(half_sizes: list[tuple[int, int]], inner_max: int,
+                   rotates: list[bool] | None = None,
+                   extras: list[tuple[int, int]] | None = None) -> tuple[list[list], int, int]:
+    """在给定可用宽度内按行折排，返回 (行列表, 块宽, 块高)。
+
+    half_sizes[i] = (half_w, half_h)（原始符号尺寸）；rotates[i] 表示该器件竖放；
+    extras[i] = (pad_left, pad_right) 为额外留白（当前恒为 0，占位宽已含 stub）。
+    行高 = 本行最高器件外接高；超过 inner_max 或行高上限就另起一行。
+    """
+    rotates = rotates or [False] * len(half_sizes)
+    extras = extras or [(0, 0)] * len(half_sizes)
+    rows: list[list[tuple[int, int, bool, int, int]]] = []
+    cur: list[tuple[int, int, bool, int, int]] = []
+    for (hw, hh), rot, (pl, pr) in zip(half_sizes, rotates, extras):
+        ehw, ehh = _effective_half(hw, hh, rot)
+        row_w = sum(2 * x[0] + x[3] + x[4] for x in cur) + GAP_X * len(cur)
+        row_h = max([2 * x[1] for x in cur] + [2 * ehh])
+        if cur and (row_w + 2 * ehw + pl + pr > inner_max or row_h > MAX_ROW_H):
             rows.append(cur)
             cur = []
-        cur.append((hw, hh))
+        cur.append((ehw, ehh, rot, pl, pr))
     if cur:
         rows.append(cur)
-    content_w = max(sum(2 * x[0] for x in r) + GAP_X * (len(r) - 1) for r in rows)
-    content_h = sum(max(2 * x[1] for x in r) for r in rows) + GAP_Y * (len(rows) - 1)
+    content_w = max(sum(2 * x[0] + x[3] + x[4] for x in r) + GAP_X * (len(r) - 1) for r in rows)
+    content_h = sum(max(2 * x[1] for x in r) for r in rows) + ROW_GAP * (len(rows) - 1)
     return rows, content_w + 2 * BLOCK_PAD, content_h + 2 * BLOCK_PAD + BLOCK_TITLE_H
 
 
-def _place_block(rows: list[list[tuple[int, int]]], box: tuple[int, int, int, int]) -> list[tuple[int, int]]:
+def _place_block(rows: list[list[tuple]], box: tuple[int, int, int, int]) -> list[tuple[int, int]]:
     """把折好的行放进区块矩形，行内居中、坐标吸附网格。"""
     x0, _, x1, y1 = box
     inner_w = x1 - x0 - 2 * BLOCK_PAD
@@ -106,30 +150,57 @@ def _place_block(rows: list[list[tuple[int, int]]], box: tuple[int, int, int, in
     for row in rows:
         row_h = max(2 * x[1] for x in row)
         cy = _snap(y_top - row_h / 2)
-        total = sum(2 * x[0] for x in row) + GAP_X * (len(row) - 1)
+        total = sum(2 * x[0] + x[3] + x[4] for x in row) + GAP_X * (len(row) - 1)
         cx = x0 + BLOCK_PAD + (inner_w - total) / 2
-        for hw, _ in row:
-            placed.append((_snap(cx + hw), cy))
-            cx += 2 * hw + GAP_X
-        y_top -= row_h + GAP_Y
+        for ehw, _, _, pl, pr in row:
+            cx += pl
+            placed.append((_snap(cx + ehw), cy))
+            cx += 2 * ehw + pr + GAP_X
+        y_top -= row_h + ROW_GAP
     return placed
 
 
+def _side_label_pad(ndots: int, category: str = "", right_pins: bool = True,
+                    designator: str | None = None) -> tuple[int, int]:
+    """器件左右两侧的额外留白。
+
+    占位半宽已统一加 STUB_LEN（stub + 画在其上方的网名）；个别器件
+    （STUB_OVERRIDES）需要更长的 stub 时，把加长部分作为额外留白。
+    """
+    extra = max(0, STUB_OVERRIDES.get(designator or "", STUB_LEN) - STUB_LEN)
+    return (extra, extra)
+
+
 def block_layout(
-    design: BoardDesign, half_sizes: dict[str, tuple[int, int]]
+    design: BoardDesign, half_sizes: dict[str, tuple[int, int]],
+    ndots: dict[str, int] | None = None,
+    right_pins: dict[str, bool] | None = None,
 ) -> tuple[list[dict[str, Any]], list[tuple[str, int, int, int, int]]]:
     """按功能分块排版。
 
     返回 (器件坐标, 区块边框列表)：
-    - 器件坐标：[{designator, x, y, half_w, half_h}]，顺序与 design.components 一致；
+    - 器件坐标：[{designator, x, y, half_w, half_h, rotate}]，顺序与 design.components 一致；
     - 区块边框：[(title, x0, y0, x1, y1)]，矩形按“左下角 + 宽高”写入。
     未列入 FUNCTION_BLOCKS 的器件进“其他”块（左列底部），不漏画。
+    两列各占一半宽度，块内自动折行；若某个块落进右下角标题栏区域会直接报错。
     """
-    def sizes_of(des_list: list[str]) -> list[tuple[int, int]]:
-        return [half_sizes[d] for d in des_list if d in half_sizes]
+    right_pins = right_pins or {}
+
+    def parts_of(des_list: list[str]):
+        members = [d for d in des_list if d in half_sizes]
+        sz = []
+        for d in members:
+            hw, hh = half_sizes[d]
+            if "header" == design.components[d].category:
+                hh += HEADER_EXTRA_H
+            sz.append((hw, hh))
+        rots = [design.components[d].category in VERTICAL_CATEGORIES for d in members]
+        ex = [_side_label_pad((ndots or {}).get(d, 0), design.components[d].category,
+                              right_pins.get(d, True), d) for d in members]
+        return members, sz, rots, ex
 
     assigned: dict[str, int] = {}
-    col_blocks: dict[int, list[tuple[str, list[str]]]] = {0: [], 1: []}
+    col_blocks: dict[int, list[tuple[str, list[str]]]] = {0: [], 1: [], -1: []}
     for title, des_list, col in FUNCTION_BLOCKS:
         members = [d for d in des_list if d in design.components]
         if not members:
@@ -140,43 +211,62 @@ def block_layout(
     if extra:
         col_blocks[0].append(("其他", extra))
 
-    # 1) 两列各占一半可用宽度：块内自动折行，尺寸按列宽约束计算
     avail = SHEET_W - 2 * MARGIN
-    col_w = [(avail - BLOCK_GAP) // 2] * 2
+    col_w = [(avail - BLOCK_GAP) // 2, 0]
     col_w[1] = avail - BLOCK_GAP - col_w[0]
+
     heights = [0, 0]
+    pl: dict[str, int] = {}
     for col in (0, 1):
-        inner_max = col_w[col] - 2 * BLOCK_PAD
         for title, members in col_blocks[col]:
-            sz = sizes_of(members)
-            _, _, bh = _measure_block(sz, inner_max)
+            _, sz, rots, ex = parts_of(members)
+            _, _, bh = _measure_block(sz, col_w[col] - 2 * BLOCK_PAD, rots, ex)
+            pl[title] = bh
             heights[col] += bh
         heights[col] += BLOCK_GAP * max(0, len(col_blocks[col]) - 1)
+
     total_w = col_w[0] + col_w[1] + BLOCK_GAP
-    total_h = max(heights)
     x0 = _snap((SHEET_W - total_w) / 2)
     col_x = [x0, x0 + col_w[0] + BLOCK_GAP]
 
-    # 2) 逐块放置：自顶向下（y 从图纸上沿往下扣）
     coords: dict[str, tuple[int, int]] = {}
     boxes: list[tuple[str, int, int, int, int]] = []
+    float_top = None
     for col in (0, 1):
-        y_top = _snap((SHEET_H + total_h) / 2)
+        y_top = _snap(SHEET_H - MARGIN)   # 每列贴顶：列高 > 可用高度时上沿不越出图框
         for title, members in col_blocks[col]:
-            sz = sizes_of(members)
-            rows, bw, bh = _measure_block(sz, col_w[col] - 2 * BLOCK_PAD)
+            bh = pl[title]
+            _, sz, rots, ex = parts_of(members)
+            rows, bw, _ = _measure_block(sz, col_w[col] - 2 * BLOCK_PAD, rots, ex)
             box = (col_x[col], y_top - bh, col_x[col] + col_w[col], y_top)
-            boxes.append((title, *box))
-            for d, (x, y) in zip([m for m in members if m in half_sizes], _place_block(rows, box)):
+            for d, (x, y) in zip(members, _place_block(rows, box)):
                 coords[d] = (x, y)
+            boxes.append((title, *box))
             y_top -= bh + BLOCK_GAP
+        if col == 0:
+            float_top = y_top   # y_top 已扣掉一个 BLOCK_GAP，直接作为下方 float 块的上沿
+    # 左下方块（col == -1）：窄一些，避开右下角标题栏
+    for title, members in col_blocks[-1]:
+        _, sz, rots, ex = parts_of(members)
+        rows, bw, bh = _measure_block(sz, FLOAT_W - 2 * BLOCK_PAD, rots, ex)
+        box = (MARGIN, float_top - bh, MARGIN + FLOAT_W, float_top)
+        for d, (x, y) in zip(members, _place_block(rows, box)):
+            coords[d] = (x, y)
+        boxes.append((title, *box))
+        float_top -= bh + BLOCK_GAP
+
+    tx0, ty0, tx1, ty1 = TITLE_BLOCK
+    for title, bx0, by0, bx1, by1 in boxes:
+        if bx0 < tx1 and bx1 > tx0 and by0 < ty1 and by1 > ty0:
+            raise RuntimeError(f"区块 {title} 压住图框标题栏: x[{bx0},{bx1}] y[{by0},{by1}]")
 
     if len(coords) != len(half_sizes):
         missing = set(half_sizes) - set(coords)
         raise RuntimeError(f"功能分块漏排器件: {sorted(missing)}")
     ordered = [
         {"designator": c.designator, "x": coords[c.designator][0], "y": coords[c.designator][1],
-         "half_w": half_sizes[c.designator][0], "half_h": half_sizes[c.designator][1]}
+         "half_w": half_sizes[c.designator][0], "half_h": half_sizes[c.designator][1],
+         "rotate": c.category in VERTICAL_CATEGORIES}
         for c in design.components.values()
     ]
     return ordered, boxes
@@ -238,7 +328,19 @@ return out;
 
     half_sizes = dict(zip((c.designator for c in design.components.values()),
                           _symbol_half_sizes(devs, design)))
-    coords, boxes = block_layout(design, half_sizes)
+    # 需要左右留白网络名文字的器件：横向摆放且引脚不都在中心线上的多脚器件
+    # （IC/连接器/按键/稳压/UART）。两脚横放的 F1/D1 用 LABEL_HALF_PAD 已留足。
+    ndots: dict[str, int] = {}
+    right_pins: dict[str, bool] = {}
+    for c in design.components.values():
+        d = devs[c.lcsc_id]
+        ps = d.get("pins") or []
+        xs = {p["x"] for p in ps}
+        if ps and c.category not in VERTICAL_CATEGORIES and len(xs) > 1:
+            ndots[c.designator] = len(ps)
+            # 符号右侧是否有引脚（决定右边界是否需要留网名文字的位置）
+            right_pins[c.designator] = any(p["x"] > 0 for p in ps)
+    coords, boxes = block_layout(design, half_sizes, ndots, right_pins)
     placed: list[dict[str, Any]] = []
     for c, pos in zip(design.components.values(), coords):
         x, y = pos["x"], pos["y"]
@@ -253,16 +355,27 @@ const r = await eda.sch_SourcePrimitiveComponent.add({{
   name: {json.dumps(d['name'])},
   x: {x}, y: {y},
   designator: {json.dumps(c.designator)},
-  rotation: 0, mirror: false
+  rotation: {VERTICAL_ROTATION if pos.get("rotate") else 0}, mirror: false
 }});
 return r;
 """
         res = run_lceda(code, session)
         if not res.get("ok") or not res["value"].get("ok"):
             raise RuntimeError(f"放置 {c.designator} 失败: {res}")
+        pid = res["value"]["value"]["primitiveId"]
         placed.append({"designator": c.designator, "lcsc": c.lcsc_id, "name": d["name"],
-                       "primitiveId": res["value"]["value"]["primitiveId"], "x": x, "y": y,
-                       "half_w": hw, "half_h": hh})
+                       "primitiveId": pid, "x": x, "y": y,
+                       "half_w": hw, "half_h": hh, "rotate": bool(pos.get("rotate"))})
+        # LED 符号的位号属性默认坐标是 null（画布实测 R4 会在 (x+10,y)，LED 没有），
+        # viewer 因此不渲染 D2 位号。统一把“竖放器件”的位号摆到器件右侧中部。
+        if c.category == "led":
+            run_lceda(f"""
+const r = await eda.sch_SourcePrimitiveComponent.updateAttribute({{
+  projectId: {json.dumps(project_id)}, schematicName: {json.dumps(schematic)}, pageName: {json.dumps(page)},
+  primitiveId: {json.dumps(pid)}, key: 'Designator', x: {x + 15}, y: {y}, valueVisible: true
+}});
+return r;
+""", session)
     # 区块边框 + 区名（写盘接口：矩形按“左下角 + 宽高”，文本按锚点）
     for title, bx0, by0, bx1, by1 in boxes:
         code = f"""
@@ -316,25 +429,80 @@ return out;
 
 
 # ---------------------------------------------------------------------- 走线
-STUB_LEN = 20        # 引脚向外伸出的短导线长度（SCH 坐标单位 10mil）
 STUB_LEFT_MARGIN = 20  # 不越出 A4 图纸的安全边距
 
 
-def _stub_for(pin_xy: list[int], comp_xy: tuple[int, int], net: str) -> list[list[int]]:
-    """从引脚坐标向外画一条水平 short stub（向左或向右，按引脚在器件哪一侧）。"""
+def _stub_for(pin_xy: list[int], comp_xy: tuple[int, int], net: str,
+              pins: list[tuple[int, int]] | None = None,
+              rotate: bool = False, comp_pins: list[tuple[int, int]] | None = None,
+              stub_len: int = STUB_LEN) -> list[list[int]]:
+    """从引脚坐标向外画一条 short stub（方向按引脚在符号的哪一边）。
+
+    - 竖放的器件（rotate=True，电阻/电容/LED/晶振）：上脚向上、下脚向下；
+    - 横放的器件：按引脚所在边——左侧引脚向左、右侧向右；上下边（左/右都
+      排满时最外侧那一排）向上/向下；同一侧只有 2 个脚且左右都朝外的两脚
+      器件（F1/D1）左右任选安全的；SW1 这类 2x2 按键按左右边/上下边判定。
+    方向必须“背离器件中心”（stub 不穿进器件本体）；不踩其它引脚的方向优先。
+    """
     px, py = pin_xy
-    cx, _ = comp_xy
-    if px < cx:
-        dx = -STUB_LEN
-    elif px > cx:
-        dx = STUB_LEN
+    cx, cy = comp_xy
+    pins = pins or []
+    comp_pins = comp_pins or []
+    if rotate:
+        if py > cy:
+            return [[px, py], [px, py + stub_len]]
+        if py < cy:
+            return [[px, py], [px, py - stub_len]]
+    if not comp_pins:
+        comp_pins = [(px, py)]
+    cxs = [p[0] for p in comp_pins]
+    cys = [p[1] for p in comp_pins]
+    on_center = (px == cx and py == cy)
+    # 横向两脚器件（F1/D1）的引脚在中心线上：左右任选
+    if on_center or (min(cxs) == max(cxs)):
+        opts = [(+stub_len, 0), (-stub_len, 0)]
     else:
-        dx = STUB_LEN  # 引脚在器件正中（如 F1 的两端），向右画
-    return [[px, py], [px + dx, py]]
+        # 引脚在某一边上：
+        # - 左右边：这一列 x 不是最左/最右且有上下延伸 → 向左/向右
+        # - 上下边：这一行 y 是最上/最下（左右两列不在同一 y 上）→ 向上/向下
+        is_left = px <= cx and px == min(cxs)
+        is_right = px >= cx and px == max(cxs)
+        vertical_span = (max(cys) - min(cys)) > 0
+        horiz_span = (max(cxs) - min(cxs)) > 0
+        if horiz_span and ((px < cx and is_left) or (px > cx and is_right)):
+            # 左右边；但要区分“最上/最下那一脚”的边是否只沿 x 单侧
+            opts = [(-stub_len if px < cx else stub_len, 0)]
+        elif vertical_span and ((py < cy and py == min(cys)) or (py > cy and py == max(cys))):
+            opts = [(0, stub_len if py < cy else -stub_len)]
+        elif px < cx:
+            opts = [(-stub_len, 0)]
+        elif px > cx:
+            opts = [(stub_len, 0)]
+        else:
+            opts = [(0, stub_len if py < cy else -stub_len)]
+    for ddx, ddy in opts:
+        if _is_safe_dir(px, py, ddx, ddy, pins):
+            return [[px, py], [px + ddx, py + ddy]]
+    ddx, ddy = opts[0]
+    return [[px, py], [px + ddx, py + ddy]]
+
+
+def _is_safe_dir(px: int, py: int, dx: int, dy: int, pins: list[tuple[int, int]]) -> bool:
+    """从 (px,py) 沿 (dx,dy) 走 STUB_LEN：横向/纵向那段经过的范围内不能有其它引脚。"""
+    ex, ey = px + dx, py + dy
+    lo_x, hi_x = sorted((min(px, ex), max(px, ex)))
+    lo_y, hi_y = sorted((min(py, ey), max(py, ey)))
+    for x, y in pins:
+        if (x, y) == (px, py):
+            continue
+        if lo_x - 5 <= x <= hi_x + 5 and lo_y - 5 <= y <= hi_y + 5:
+            return False
+    return True
 
 
 def build_stubs(design: BoardDesign, pins: dict[str, dict[str, list[int]]],
-                layout: dict[str, tuple[int, int]]) -> list[dict[str, Any]]:
+                layout: dict[str, tuple[int, int]],
+                rotates: set[str] | None = None) -> list[dict[str, Any]]:
     """把每个已连接的引脚变成一条带网络名的短 stub。
 
     原理：EDA 里导线组带 net 名后，同名导线的 net 会被自动合并成同一个网络。
@@ -349,23 +517,31 @@ def build_stubs(design: BoardDesign, pins: dict[str, dict[str, list[int]]],
             des, pin = port.split(".", 1)
             pin_net[(des, pin)] = net.name
 
+    all_pins: list[tuple[int, int]] = []
+    for pin_map in pins.values():
+        for xy in pin_map.values():
+            all_pins.append((xy[0], xy[1]))
     stubs: list[dict[str, Any]] = []
     for des, pin_map in pins.items():
         comp_xy = layout.get(des, (0, 0))
+        rot = des in (rotates or set())
+        comp_pins = [(xy[0], xy[1]) for xy in pin_map.values()]
         for pin, xy in pin_map.items():
             net = pin_net.get((des, pin))
             if not net:
                 continue
             stubs.append({"designator": des, "pin": pin, "net": net,
-                          "line": _stub_for(xy, comp_xy, net)})
+                          "line": _stub_for(xy, comp_xy, net, all_pins, rotate=rot, comp_pins=comp_pins,
+                                            stub_len=STUB_OVERRIDES.get(des, STUB_LEN))})
     return stubs
 
 
 def add_wires(session: str, project_id: str, schematic: str, page: str, design: BoardDesign,
               pins: dict[str, dict[str, list[int]], ],
-              layout: dict[str, tuple[int, int]] | None = None) -> list[dict[str, Any]]:
+              layout: dict[str, tuple[int, int]] | None = None,
+              rotates: set[str] | None = None) -> list[dict[str, Any]]:
     results = []
-    stubs = build_stubs(design, pins, layout or {})
+    stubs = build_stubs(design, pins, layout or {}, rotates)
     for s in stubs:
         code = f"""
 const r = await eda.sch_SourcePrimitiveWire.add({{
@@ -389,8 +565,9 @@ def write_project(session: str, project_id: str, schematic: str, page: str, tab_
     parts = [p for p in placed if p.get("primitiveId")]          # 器件
     blocks = [p for p in placed if p.get("block")]              # 功能区块边框/区名
     layout = {p["designator"]: (p["x"], p["y"]) for p in parts}
+    rotates = {p["designator"] for p in parts if p.get("rotate")}
     pins = read_pins(session, project_id, schematic, page, parts)
-    wires = add_wires(session, project_id, schematic, page, design, pins, layout)
+    wires = add_wires(session, project_id, schematic, page, design, pins, layout, rotates)
 
     saved = run_lceda(
         "const s = await eda.sch_Document.save(); "
@@ -398,7 +575,29 @@ def write_project(session: str, project_id: str, schematic: str, page: str, tab_
         "return { s, w };",
         session,
     )
+    # 画布重建到最新（读网表/DRC 依赖画布计算；不同步会读到旧数据）
+    run_lceda("const c = await eda.sch_Document.waitForAllDocsConsistent(); "
+              "await new Promise(r => setTimeout(r, 1500)); return c;", session, timeout=180_000)
     return {"placed": parts, "blocks": blocks, "pins": pins, "wires": wires, "saved": saved}
+
+
+def _resolve_tab(session: str) -> str:
+    """从当前工程信息解析 "P1 页 UUID@工程 UUID"；未打开的页先打开并等就绪。"""
+    code = """
+const info = await eda.dmt_Project.getCurrentProjectInfo();
+await eda.dmt_Project.waitForReady();
+const pages = await eda.dmt_Schematic.getAllSchematicPagesInfo();
+const p = pages.find(x => x.name === 'P1') || pages[0];
+const tab = p.uuid + '@' + info.uuid;
+await eda.dmt_EditorControl.openDocument(p.uuid);
+await eda.dmt_EditorControl.activateDocument(tab);
+await eda.dmt_EditorControl.waitForDocumentReady(tab);
+return { tab, name: info.name };
+"""
+    r = run_lceda(code, session)
+    if not r.get("ok"):
+        raise RuntimeError(f"解析当前工程失败: {r.get('error')}")
+    return r["value"]["tab"]
 
 
 def verify_project(session: str, page_uuid: str, project_id: str) -> dict[str, Any]:
@@ -408,10 +607,11 @@ def verify_project(session: str, page_uuid: str, project_id: str) -> dict[str, A
 const o = await eda.dmt_EditorControl.openDocument({json.dumps(page_uuid)});
 const a = await eda.dmt_EditorControl.activateDocument({json.dumps(tab)});
 const rd = await eda.dmt_EditorControl.waitForDocumentReady({json.dumps(tab)});
-await new Promise(r => setTimeout(r, 2000));
+const c = await eda.sch_Document.waitForAllDocsConsistent();
+await new Promise(r => setTimeout(r, 2500));
 const netlist = await eda.sch_Netlist.getNetlist('JLCEDA');
 const drc = await eda.sch_Drc.check(true, false, true);
-return {{ o, a, rd, netlist, drc }};
+return {{ o: !!o, a, rd, c, netlist, drc }};
 """
     r = run_lceda(code, session, timeout=180_000)
     if not r.get("ok"):
@@ -427,20 +627,45 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--project", required=True)
     ap.add_argument("--schematic", default="Schematic1")
     ap.add_argument("--page", default="P1")
-    ap.add_argument("--tab", required=True)
-    ap.add_argument("--request", required=True)
+    ap.add_argument("--tab", help="<页UUID>@<工程UUID>；省略时从当前工程信息自动解析")
+    ap.add_argument("--request", help="需求文本；与 --design-json 二选一")
+    ap.add_argument("--design-json", help="已有 design.json（器件 + 网络表）；与 --request 二选一")
+    ap.add_argument("--out", help="把写盘结果（器件/引脚/走线/保存状态）写成 JSON")
+    ap.add_argument("--verify", action="store_true", help="写完后打开画布回读网表与 DRC，写入 --out")
     args = ap.parse_args(argv)
 
-    from .agent import WishAgent
+    from .models import BoardDesign
 
-    res = WishAgent().run(args.request)
-    if not res.ok or res.design is None:
-        print("需求未通过校验，未写入工程：")
-        for i in res.issues:
-            print(f"  [{i.severity}] {i.code}: {i.message}")
-        return 1
-    out = write_project(args.session, args.project, args.schematic, args.page, args.tab, res.design)
-    print(json.dumps({"placed": len(out["placed"]), "wires_ok": sum(1 for w in out["wires"] if w["ok"]), "wires_total": len(out["wires"])}, ensure_ascii=False))
+    if args.design_json:
+        design = BoardDesign.from_dict(json.loads(open(args.design_json, encoding="utf-8").read()))
+    elif args.request:
+        from .agent import WishAgent
+
+        res = WishAgent().run(args.request)
+        if not res.ok or res.design is None:
+            print("需求未通过校验，未写入工程：")
+            for i in res.issues:
+                print(f"  [{i.severity}] {i.code}: {i.message}")
+            return 1
+        design = res.design
+    else:
+        ap.error("需要 --request 或 --design-json")
+
+    if not args.tab:
+        args.tab = _resolve_tab(args.session)
+        print(f"tab = {args.tab} (自动解析)")
+    out = write_project(args.session, args.project, args.schematic, args.page, args.tab, design)
+    summary = {"placed": len(out["placed"]), "wires_ok": sum(1 for w in out["wires"] if w["ok"]), "wires_total": len(out["wires"])}
+    if args.verify:
+        page_uuid = args.tab.split("@")[0]
+        v = verify_project(args.session, page_uuid, args.project)
+        out["verify"] = v
+        drc = v.get("drc") or []
+        summary["drc"] = len(drc) if isinstance(drc, list) else drc
+    if args.out:
+        with open(args.out, "w", encoding="utf-8") as f:
+            json.dump(out, f, ensure_ascii=False, indent=1)
+    print(json.dumps(summary, ensure_ascii=False))
     return 0
 
 

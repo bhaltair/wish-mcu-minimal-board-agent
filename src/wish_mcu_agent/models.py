@@ -89,6 +89,16 @@ class BoardDesign:
             "nets": [{"name": n.name, "ports": n.ports} for n in self.nets.values()],
         }
 
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "BoardDesign":
+        """从 design.json 还原设计稿（to_dict 的逆操作，供写工程/回读比对使用）。"""
+        d = cls()
+        for c in data.get("components", []):
+            d.add_component(Component(**c))
+        for n in data.get("nets", []):
+            d.nets[n["name"]] = Net(n["name"], list(n.get("ports", [])))
+        return d
+
 
 @dataclass
 class GenerationResult:

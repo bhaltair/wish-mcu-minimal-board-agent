@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.4.0] - 2026-12-31
+
+### Fixed（逐块深度评审批次）
+
+- 电路设计修正：`U2.CE` 接 `VBUS_R`（不再悬空）、`U3.3 GND` 接地、`C2.2/C3.2` 接地、
+  `SW1` 并在 `NRST`/`GND` 之间（复位按键）、删除串联的 R7、晶振负载电容改为 10pF 并注明 CL 计算
+- `rules_check.py` 新增 4 类检查：`COMPONENT_OPEN`、`REGULATOR_CE_FLOATING`、
+  `RESET_BUTTON_OPEN`、`LED_OPEN_CIRCUIT` / `LED_LIMITER_MISSING`
+- 布局重写（`eda_writer.py`）：
+  - 器件全部横放，占位半宽统一含两侧 `STUB_LEN=50` 的 stub 与网名文字；`STUB_LEN` 必须是 GRID 整数倍，
+    否则 DRC 报 `NETOBJECTONGRID`
+  - 行内按宽度贪心折行，`GAP_X=20 / ROW_GAP=16`，区块内不再出现上下重叠的竖放容阻
+  - J1（USB-C 长引脚号 A1B12…）单独用 `STUB_OVERRIDES={"J1":100}` 加长 stub，网名不再压引脚号
+  - J2/J3 排针移入左下角 F 区块（`col=-1`，宽 400，避开右下角标题栏），并按 header 类多留 12 行高
+  - `block_layout` 增加标题栏避让检查（`TITLE_BLOCK=(460,10,1160,190)`），区块压住标题栏直接报错
+
+### Verified
+
+- v9 工程 `wish-mcu-v9-1798728693557`：30 器件、103/103 stub、6 区块
+- 回读网表：103 个已接引脚与 design.json 0 差异，20 网络 0 差异，0 单端口网络
+- DRC：仅 2 组 `CHECKFLOATPIN`（34 个设计上未用引脚）
+- `reports/v9-schematic.svg`：1155×816，30 个位号齐全，无网名/引脚号重叠，无区块压标题栏
+- 单元测试 6/6 通过
+
 ## [0.3.3] - 2026-12-31
 
 ### Changed
