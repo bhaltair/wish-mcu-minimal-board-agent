@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.3.2] - 2026-12-31
+
+### Fixed
+
+- `eda_writer.py` 连线改为“网络名 stub”方案：每个引脚写一条带 net 名的短导线，
+  同名网络由 EDA 自动合并（实测 v3：31 器件、102/102 stub、21 网络对账一致），
+  不再画横跨整图的网络车道（旧方案网表对不上、DRC 15 条）
+- 自动布局改为按符号外接高度分行，并吸附到 5 的网格：
+  - 旧版固定 6 列、y=720 起，U1 外接高 230，顶端 835 > A4 图框 825，报 5 条 `OBJECTOUTSIDESHEET`
+  - 新版用 `lib_Symbol.getGeometry` 的引脚/本体范围算半宽半高，行高=本行最高器件；高器件独占一行
+  - 中心坐标吸附到 5 的倍数（不吸附会报 `NETOBJECTONGRID`，实测多出 63 条）
+- 保存后等待落盘：`waitForPersistReady({projectId})`（无参报 `PARAM_REQUIRED`）
+
+### Verified
+
+- v4 工程（旧布局）：DRC 2 条 `CHECKFLOATPIN` + 63 条 `NETOBJECTONGRID`
+- v5 工程（新布局 + 网格吸附）：DRC 仅 2 条 `CHECKFLOATPIN`（设计上未用的引脚），
+  31 器件、21 网络与设计稿完全一致，0 条越界 / 0 条网格告警
+
 ## [0.3.1] - 2026-12-31
 
 ### Added

@@ -8,9 +8,12 @@
   读网表/DRC 前必须 openDocument + activateDocument + waitForDocumentReady。
 - tabId 是 "<页UUID>@<工程UUID>"，不是 document UUID。
 - 引脚坐标必须用 sch_SourcePrimitiveComponent.get 读回的真实值。
-- 器件坐标超出 A4 图纸会报 OBJECTOUTSIDESHEET，自动布局要留在图纸内。
-- 不同网络的导线一旦几何重叠会被静默并入同一 WIRE 组（短路）。
-  本实现给每个网络分配互不重叠的"走线车道"，避免重叠。
+- 器件坐标超出 A4 图纸会报 OBJECTOUTSIDESHEET：A4 图框约 1170×825，
+  自动布局按 lib_Symbol.getGeometry 的引脚外接尺寸分行，保证器件框留在图内
+  （旧版固定 6 列、y=720 起，U1 外接高 230，顶端 835 会越界）。
+- 连线方式：给每个引脚写一条带 net 名的短 stub（stub 从引脚坐标水平向外）。
+  同名 stub 的 net 会被自动合并成一个网络——这是 EDA 的网络合并规则，不是几何连接。
+  这样避免“每个网络一条水平车道”的长线方案（会跨满整张图、几何重叠/DRC 报警）。
 """
 
 from __future__ import annotations
@@ -43,13 +46,82 @@ def run_lceda(code: str, session: str, timeout: int = 120_000) -> dict[str, Any]
 
 
 # ---------------------------------------------------------------------- 布局
-def auto_layout(i: int) -> tuple[int, int]:
-    """把第 i 个器件放进 A4 图纸内（x∈[150,900], y∈[70,720]），6 列。"""
-    col, row = i % 6, i // 6
-    return 150 + col * 150, 720 - row * 130
+# A4 图框：titleBlockData 实测 Width=1170 / Height=825（图纸坐标单位 10mil）。
+SHEET_W, SHEET_H = 1170, 825
+MARGIN = 40        # 器件外接框离图纸边的最小距离
+GAP_X, GAP_Y = 30, 24
+MIN_HALF_H = 18    # 小器件（容阻）半高下限：给位号/网络名留位置
+MAX_ROW_H = 240    # 单行最高 240（U1 外接高 230），超过就换行
+GRID = 5           # 原理图网格 5（10mil × 5）；坐标不落网格会报 NETOBJECTONGRID
+
+
+def auto_layout(half_sizes: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    """按器件实际外接尺寸做行布局，返回与 half_sizes 同序的中心坐标。
+
+    half_sizes[i] = (half_w, half_h)：器件符号外接框的半宽、半高（来自
+    lib_Symbol.getGeometry 的引脚/本体范围）。行高 = 本行最高器件外接高，
+    行内水平居中、器件间距 GAP_X；一行放不下或行高超过 MAX_ROW_H 就换行。
+    U1（外接高 230）这种高器件自然独占一行，不会再顶出 A4 上沿——
+    旧版固定 6 列网格（y=720 起、行距 130）会让 U1 的 y 外接到 835 > 825，
+    触发 OBJECTOUTSIDESHEET。
+    """
+    items = [(hw, max(hh, MIN_HALF_H)) for hw, hh in half_sizes]
+    rows: list[list[tuple[int, int]]] = []
+    cur: list[tuple[int, int]] = []
+    width = 0
+    for hw, hh in items:
+        add = 2 * hw + (GAP_X if cur else 0)
+        row_h = max([2 * x[1] for x in cur] + [2 * hh])
+        if cur and (width + add > SHEET_W - 2 * MARGIN or row_h > MAX_ROW_H):
+            rows.append(cur)
+            cur, width = [], 0
+            add = 2 * hw
+        cur.append((hw, hh))
+        width += add
+    if cur:
+        rows.append(cur)
+
+    # 先按行算出“理想中心”，再整体对齐到 5 的网格（y 对齐到行、x 对齐到器件）。
+    # 实测：中心坐标不落网格（如 513 / 451）会让引脚和 stub 一起报 NETOBJECTONGRID。
+    placed: list[tuple[int, int]] = []
+    y_top = SHEET_H - MARGIN
+    for row in rows:
+        row_h = max(2 * x[1] for x in row)
+        y_top -= row_h
+        cy = _snap(y_top + row_h / 2)
+        total = sum(2 * x[0] for x in row) + GAP_X * (len(row) - 1)
+        x = (SHEET_W - total) / 2
+        for hw, _ in row:
+            placed.append((_snap(x + hw), cy))
+            x += 2 * hw + GAP_X
+        y_top -= GAP_Y
+    return placed
+
+
+def _snap(v: float) -> int:
+    """把坐标吸附到最近的 GRID 倍数（四舍五入）。"""
+    return int(round(v / GRID) * GRID)
 
 
 # ---------------------------------------------------------------------- 器件
+def _symbol_half_sizes(devs: dict[str, Any], design: BoardDesign) -> list[tuple[int, int]]:
+    """从库符号几何取每个器件的外接半宽/半高（引脚范围，无引脚则退回本体）。"""
+    sizes: list[tuple[int, int]] = []
+    for c in design.components.values():
+        d = devs[c.lcsc_id]
+        pins = d.get("pins") or []
+        if pins:
+            xs = [p["x"] for p in pins]
+            ys = [p["y"] for p in pins]
+            hw, hh = max(abs(min(xs)), abs(max(xs))), max(abs(min(ys)), abs(max(ys)))
+        else:
+            fb = d.get("fullBBox") or {}
+            hw = max(abs(fb.get("minX", 0)), abs(fb.get("maxX", 0)))
+            hh = max(abs(fb.get("minY", 0)), abs(fb.get("maxY", 0)))
+        sizes.append((int(hw), int(hh)))
+    return sizes
+
+
 def place_components(session: str, project_id: str, schematic: str, page: str, design: BoardDesign) -> list[dict[str, Any]]:
     lcsc_ids = list(dict.fromkeys(c.lcsc_id for c in design.components.values()))
     code = f"""
@@ -58,7 +130,13 @@ const out = {{}};
 for (const id of ids) {{
   try {{
     const d = await eda.lib_Device.getByLcscIds(id);
-    out[id] = {{ name: d.name, libraryUuid: d.libraryUuid }};
+    let geo = null;
+    try {{ geo = await eda.lib_Symbol.getGeometry(d.symbol.uuid, d.libraryUuid); }} catch (e) {{}}
+    out[id] = {{
+      name: d.name, libraryUuid: d.libraryUuid,
+      pins: geo ? (geo.pins || []).map(p => ({{ x: p.x, y: p.y }})) : [],
+      fullBBox: geo ? geo.fullBBox : null,
+    }};
   }} catch (e) {{ out[id] = {{ error: String(e) }}; }}
 }}
 return out;
@@ -71,10 +149,12 @@ return out;
     if missing:
         raise RuntimeError(f"以下立创编号在库中查不到: {missing}")
 
+    half_sizes = _symbol_half_sizes(devs, design)
+    coords = auto_layout(half_sizes)
     placed: list[dict[str, Any]] = []
-    for i, c in enumerate(design.components.values()):
-        x, y = auto_layout(i)
+    for i, (c, (x, y)) in enumerate(zip(design.components.values(), coords)):
         d = devs[c.lcsc_id]
+        hw, hh = half_sizes[i]
         code = f"""
 const r = await eda.sch_SourcePrimitiveComponent.add({{
   projectId: {json.dumps(project_id)},
@@ -91,7 +171,9 @@ return r;
         res = run_lceda(code, session)
         if not res.get("ok") or not res["value"].get("ok"):
             raise RuntimeError(f"放置 {c.designator} 失败: {res}")
-        placed.append({"designator": c.designator, "lcsc": c.lcsc_id, "name": d["name"], "primitiveId": res["value"]["value"]["primitiveId"], "x": x, "y": y})
+        placed.append({"designator": c.designator, "lcsc": c.lcsc_id, "name": d["name"],
+                       "primitiveId": res["value"]["value"]["primitiveId"], "x": x, "y": y,
+                       "half_w": hw, "half_h": hh})
     return placed
 
 
@@ -123,68 +205,86 @@ return out;
 
 
 # ---------------------------------------------------------------------- 走线
-def route_net_lanes(design: BoardDesign, pins: dict[str, dict[str, list[int]]]) -> dict[str, list[list[list[int]]]]:
-    """为每个网络生成互不重叠的正交折线。
+STUB_LEN = 20        # 引脚向外伸出的短导线长度（SCH 坐标单位 10mil）
+STUB_LEFT_MARGIN = 20  # 不越出 A4 图纸的安全边距
 
-    每个网络一条独立水平车道 y_lane（网络序号决定，彼此差 4 单位，从 60 往下排），
-    每条连接都走："竖直下到车道 → 水平 → 竖直上到目标" 三段。
-    不同网络车道不同 → 水平段不会重合；竖直段只在各自引脚 x 上，也不会重合。
+
+def _stub_for(pin_xy: list[int], comp_xy: tuple[int, int], net: str) -> list[list[int]]:
+    """从引脚坐标向外画一条水平 short stub（向左或向右，按引脚在器件哪一侧）。"""
+    px, py = pin_xy
+    cx, _ = comp_xy
+    if px < cx:
+        dx = -STUB_LEN
+    elif px > cx:
+        dx = STUB_LEN
+    else:
+        dx = STUB_LEN  # 引脚在器件正中（如 F1 的两端），向右画
+    return [[px, py], [px + dx, py]]
+
+
+def build_stubs(design: BoardDesign, pins: dict[str, dict[str, list[int]]],
+                layout: dict[str, tuple[int, int]]) -> list[dict[str, Any]]:
+    """把每个已连接的引脚变成一条带网络名的短 stub。
+
+    原理：EDA 里导线组带 net 名后，同名导线的 net 会被自动合并成同一个网络。
+    已验证：给 3 个 VBUS 引脚和 5 个 VBUS_R 引脚写 stub 后，网表里确实合并为 2 个网络。
+    这样避免“每个网络一条水平车道”的长线方案（会跨满整张图、几何重叠/DRC 报警）：
+    每个引脚只在器件旁边引出一小段，同网名靠网络名连接即可。
     """
-    lanes: dict[str, list[list[list[int]]]] = {}
-    for idx, net in enumerate(design.nets.values()):
-        lane_y = 60 - idx * 4
-        coords: list[list[int]] = []
+    # (des, pin) -> net
+    pin_net: dict[tuple[str, str], str] = {}
+    for net in design.nets.values():
         for port in net.ports:
             des, pin = port.split(".", 1)
-            if des in pins and pin in pins[des]:
-                coords.append(pins[des][pin])
-        if len(coords) < 2:
-            continue
-        lines: list[list[list[int]]] = []
-        hub = coords[0]
-        for c in coords[1:]:
-            sx, sy = hub
-            dx, dy = c
-            if sx == dx or sy == dy:
-                lines.append([[sx, sy], [dx, dy]])
+            pin_net[(des, pin)] = net.name
+
+    stubs: list[dict[str, Any]] = []
+    for des, pin_map in pins.items():
+        comp_xy = layout.get(des, (0, 0))
+        for pin, xy in pin_map.items():
+            net = pin_net.get((des, pin))
+            if not net:
                 continue
-            lines.append([[sx, sy], [sx, lane_y]])
-            lines.append([[sx, lane_y], [dx, lane_y]])
-            lines.append([[dx, lane_y], [dx, dy]])
-        lanes[net.name] = lines
-    return lanes
+            stubs.append({"designator": des, "pin": pin, "net": net,
+                          "line": _stub_for(xy, comp_xy, net)})
+    return stubs
 
 
-def add_wires(session: str, project_id: str, schematic: str, page: str, design: BoardDesign, pins: dict[str, dict[str, list[int]]]) -> list[dict[str, Any]]:
+def add_wires(session: str, project_id: str, schematic: str, page: str, design: BoardDesign,
+              pins: dict[str, dict[str, list[int]], ],
+              layout: dict[str, tuple[int, int]] | None = None) -> list[dict[str, Any]]:
     results = []
-    lanes = route_net_lanes(design, pins)
-    for net_name, lines in lanes.items():
-        for line in lines:
-            if len(line) < 2:
-                continue
-            code = f"""
+    stubs = build_stubs(design, pins, layout or {})
+    for s in stubs:
+        code = f"""
 const r = await eda.sch_SourcePrimitiveWire.add({{
   projectId: {json.dumps(project_id)},
   schematicName: {json.dumps(schematic)},
   pageName: {json.dumps(page)},
-  line: {json.dumps(line)},
-  net: {json.dumps(net_name)}
+  line: {json.dumps(s["line"])},
+  net: {json.dumps(s["net"])}
 }});
 return r;
 """
-            res = run_lceda(code, session)
-            ok = bool(res.get("ok") and res.get("value", {}).get("ok"))
-            results.append({"net": net_name, "line": line, "ok": ok})
+        res = run_lceda(code, session)
+        ok = bool(res.get("ok") and res.get("value", {}).get("ok"))
+        results.append({"net": s["net"], "designator": s["designator"], "pin": s["pin"], "line": s["line"], "ok": ok})
     return results
 
 
 # ---------------------------------------------------------------------- 主流程
 def write_project(session: str, project_id: str, schematic: str, page: str, tab_id: str, design: BoardDesign) -> dict[str, Any]:
     placed = place_components(session, project_id, schematic, page, design)
+    layout = {p["designator"]: (p["x"], p["y"]) for p in placed}
     pins = read_pins(session, project_id, schematic, page, placed)
-    wires = add_wires(session, project_id, schematic, page, design, pins)
+    wires = add_wires(session, project_id, schematic, page, design, pins, layout)
 
-    saved = run_lceda("const s = await eda.sch_Document.save(); const w = await eda.sch_SourceDocument.waitForPersistReady(); return { s, w };", session)
+    saved = run_lceda(
+        "const s = await eda.sch_Document.save(); "
+        "const w = await eda.sch_SourceDocument.waitForPersistReady({projectId: " + json.dumps(project_id) + "}); "
+        "return { s, w };",
+        session,
+    )
     return {"placed": placed, "pins": pins, "wires": wires, "saved": saved}
 
 
