@@ -1,0 +1,53 @@
+# 器件白名单：第一版占位结构
+# TODO: 选定第一颗 MCU 后填写真实型号、立创编号、封装和 datasheet 信息。
+
+version: "0.1"
+status: "draft"
+
+mcu:
+  - name: "TBD"
+    lcsc_id: "TBD"
+    package: "TBD"
+    supply_voltage_min_v: null
+    supply_voltage_max_v: null
+    system_voltage_v: 3.3
+    max_current_ma: null
+    debug_interface: "SWD"
+    uart_pins: []
+    crystal_required: true
+    crystal_values_hz: []
+    load_capacitor_note: "按 datasheet 确认"
+    datasheet_url: "TBD"
+    datasheet_version: "TBD"
+
+power:
+  usb_connector:
+    - name: "USB-C 16P"
+      lcsc_id: "TBD"
+      package: "TBD"
+  fuse:
+    - name: "TBD"
+      lcsc_id: "TBD"
+      rated_current_ma: 500
+  tvs:
+    - name: "TBD"
+      lcsc_id: "TBD"
+      standoff_voltage_v: 5.0
+  regulator:
+    - name: "TBD"
+      lcsc_id: "TBD"
+      output_voltage_v: 3.3
+      max_output_current_ma: null
+      input_voltage_min_v: 5.0
+      datasheet_url: "TBD"
+
+serial:
+  usb_uart:
+    - name: "CH340E"
+      lcsc_id: "TBD"
+      package: "TBD"
+      datasheet_url: "TBD"
+      external_crystal_required: null
+
+passives:
+  note: "按具体功能填写，不在第一版预置未知型号"

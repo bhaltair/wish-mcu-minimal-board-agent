@@ -1,0 +1,98 @@
+# 原理图规则：第一版最小系统板
+
+version: "0.1"
+scope: "MCU 最小系统板"
+
+pages:
+  required:
+    - name: 电源
+      contains: [USB-C, 保护, 稳压, 去耦]
+    - name: 主控
+      contains: [MCU, 晶振, 复位, 启动配置]
+    - name: 接口
+      contains: [SWD, UART, 排针, 指示灯]
+
+required_checks:
+  - code: DUPLICATE_DESIGNATOR
+    severity: error
+    description: "不能有重复位号"
+  - code: EMPTY_DESIGNATOR
+    severity: error
+    description: "所有器件必须有位号"
+  - code: MISSING_FOOTPRINT
+    severity: error
+    description: "所有进入 PCB 的器件必须有封装"
+  - code: MISSING_VALUE
+    severity: error
+    description: "电阻、电容等必须有值"
+  - code: UNCONNECTED_NET
+    severity: error
+    description: "不允许意外未连接网络；明确 NC 的引脚需标注"
+  - code: MULTIPLE_POWER_SOURCES
+    severity: warning
+    description: "多个电源源共接同一网络时需要人工确认"
+  - code: MISSING_DECOUPLING
+    severity: warning
+    description: "MCU 电源脚附近应有去耦电容"
+  - code: RESET_MISSING
+    severity: error
+    description: "最小系统必须有复位电路或明确使用内部复位"
+  - code: CRYSTAL_LOAD_CAP_MISSING
+    severity: error
+    description: "使用外部晶振时需有匹配负载电容"
+  - code: DEBUG_INTERFACE_MISSING
+    severity: error
+    description: "必须有 SWD 调试接口"
+  - code: NET_NAME_INCONSISTENT
+    severity: warning
+    description: "跨图页同一网络应使用相同网络名"
+
+naming:
+  rails: [VBUS, "+5V", "+3V3", GND]
+  signals:
+    swd: [SWDIO, SWCLK, NRST]
+    uart: [TX, RX]
+  designator_prefixes:
+    MCU: U
+    IC: U
+    resistor: R
+    capacitor: C
+    diode: D
+    connector: J
+    crystal: Y
+    switch: SW
+    LED: D
+
+power:
+  usb_input_v: 5
+  system_voltage_v: 3.3
+  regulator_output_current_margin: 1.5
+  decoupling:
+    required_per_power_pin: 1
+    recommend_cap_uF: 0.1
+    bulk_cap_uF: 4.7
+
+crystal:
+  near_mcu: true
+  load_cap_required: true
+  no_signal_under_crystal: true
+
+reset:
+  button_to_gnd: true
+  pullup_required: true
+  optional_rc_ms: 10
+
+led:
+  current_limit_resistor_required: true
+  recommended_current_mA: 2
+
+interface:
+  swd_pins: 4
+  uart_available: true
+  header_pitch_mm: 2.54
+
+drawing:
+  wire_direction: [horizontal, vertical]
+  avoid_crossing_component: true
+  net_label_near_wire_mm: 5
+  title_block_required: [project, version, date]

@@ -1,0 +1,75 @@
+# PCB 布局布线规则：第一版最小系统板
+
+version: "0.1"
+board:
+  layers: 2
+  thickness_mm: 1.6
+  copper_weight_oz: 1
+  default_width_mm: 60
+  default_height_mm: 40
+  corner_radius_mm: 3
+  mounting_hole:
+    count: 4
+    diameter_mm: 3.2
+    keepout_radius_mm: 5.0
+
+placement:
+  order:
+    - outline_and_mounting_holes
+    - usb_power_chain
+    - mcu_and_crystal
+    - decoupling_and_reset
+    - headers_and_debug
+    - leds_and_silkscreen
+  rules:
+    usb_connector_at_edge: true
+    usb_orientation: outward
+    regulator_near_input: true
+    decoupling_near_power_pin_mm: 3.0
+    crystal_near_mcu_mm: 5.0
+    reset_near_mcu_mm: 10.0
+    debug_header_accessible: true
+    keepout_no_components: true
+    connector_overhang_allowed_for_port: true
+
+routing:
+  preferred_layer: top
+  bottom_layer_use: ground_or_short_jumps
+  signal_width_mm: 0.20
+  power_width_mm: 1.00
+  min_clearance_mm: 0.20
+  preferred_angle_deg: 45
+  avoid_acute_angles: true
+  max_vias_per_signal: 4
+  crystal_route_short: true
+  crystal_no_via: true
+  crystal_no_other_signal_below: true
+  usb_diff_pair:
+    enabled: true
+    length_matching_required: true
+    minimize_vias: true
+  ground_pour:
+    required: true
+    check_islands: true
+    check_return_path: true
+
+drc:
+  must_pass:
+    - motifs
+    - no_unrouted_nets
+    - schematic_pcb_net_consistency
+    - designator_and_footprint_consistency
+
+dfm:
+  min_silkscreen_height_mm: 1.0
+  min_silkscreen_width_mm: 0.15
+  silkscreen_no_pad_overlap: true
+  min_edge_clearance_mm: 0.30
+  via_in_pad: false
+  acid_traps: false
+  isolated_copper: false
+
+manual_review:
+  - "USB 差分与电源散热未做电气仿真时，标记待人工复核"
+  - "晶振负载和起振条件需按数据手册复核"
+  - "未做打样与上电测试，不声明可直接量产"

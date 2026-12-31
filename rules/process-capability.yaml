@@ -1,0 +1,65 @@
+# 嘉立创双层板第一版工艺基线
+# 数值为撰写时整理的保守建议值，下单前以官网最新工艺参数和报价为准。
+
+version: "2026-12-31"
+source_note: "嘉立创制造工艺要求、PCB/SMT 工艺能力总览、免费打样规则；具体以实时页面为准"
+
+board:
+  layers: 2
+  thickness_mm: 1.6
+  copper_weight_oz: 1
+  substrate: FR-4
+  min_width_mm: 10
+  min_height_mm: 10
+  recommended_default:
+    width_mm: 60
+    height_mm: 40
+
+trace:
+  signal_width_mm: 0.20
+  power_width_mm: 1.00
+  min_width_mm: 0.20
+  min_spacing_mm: 0.20
+  manufacturer_min_width_mm: 0.127
+  manufacturer_min_spacing_mm: 0.127
+  note: "Agent 默认使用 0.20 mm，高于厂方 0.127 mm 极限，留出工艺余量"
+
+via:
+  inner_diameter_mm: 0.30
+  outer_diameter_mm: 0.60
+  manufacturer_min_inner_mm: 0.30
+  manufacturer_min_outer_mm: 0.50
+  via_to_via_edge_mm: 0.25
+
+drill:
+  pth_min_mm: 0.50
+  npth_min_mm: 0.50
+
+solder_mask:
+  min_bridge_mm_green: 0.10
+  min_bridge_mm_black_white: 0.13
+
+silkscreen:
+  min_text_height_mm: 1.00
+  min_line_width_mm: 0.15
+  min_gap_to_exposed_pad_mm: 0.15
+
+outline:
+  cnc_edge_to_copper_mm: 0.30
+  vcut_edge_to_copper_mm: 0.40
+
+mounting:
+  m3_hole_mm: 3.20
+  keepout_radius_mm: 5.00
+
+cost_reference:
+  pcb_price_per_sqm_two_layer_cny: 410
+  free_sample:
+    max_width_mm: 100
+    max_height_mm: 100
+    quantity: 5
+    note: "免费券资格、层数、工艺和每月额度会变化，不能作为固定承诺"
+
+smd:
+  enabled: false
+  first_version_note: "第一版只做估计成本，不做精确 SMT 报价"
