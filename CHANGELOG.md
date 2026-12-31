@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.3.1] - 2026-12-31
+
+### Added
+
+- 接入 EasyEDA 官方离线查看器 `easyeda-viewer` v0.7.17（Apache-2.0，单文件 HTML）
+  - `web/easyeda-viewer.html`：原样内嵌，浏览器内离线解析/渲染 `.eprj3/.epro2/.zip`
+  - `web/viewer-embed.html`：自动化入口（`loadProjectFiles` / `exportCurrentSvg`）
+  - `tools/viewer_export.mjs`：headless Chrome + CDP 驱动，工程 → SVG/PNG
+- `NOTICE`：记录第三方组件许可（viewer Apache-2.0）与参考项目（airhardware / easyeda-eprj3-skill，MIT）
+- `reports/viewer-test.svg`：用 `blank-eprj3.zip` 实测导出（P1/PCB1/Panel1 三个文档，1202×857）
+
+### Notes
+
+- 无头/后台标签页的 iframe 里 `requestAnimationFrame` 会被节流，viewer 的加载流程依赖它；
+  直接 `node tools/viewer_export.mjs`（headless Chrome）不受影响
+- viewer 只认 EasyEDA 原生文件，不认 `design.json`；本项目的设计稿预览仍用 `--html`
+
 ## [0.3.0] - 2026-12-31
 
 ### Added
