@@ -25,3 +25,6 @@ results/
 Thumbs.db
 .vscode/
 .idea/
+
+# Headless Chrome profile (viewer export)
+.chrome-profile/

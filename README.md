@@ -120,11 +120,36 @@ wish-mcu-minimal-board-agent/
 │       ├── svg.py          # BoardDesign → Web 原理图 HTML
 │       ├── eda_writer.py   # 写入嘉立创 EDA 工程（需 lceda-pro）
 │       └── agent.py        # 编排 + 报告
+├── web/
+│   ├── easyeda-viewer.html # 官方离线查看器（Apache-2.0 单文件，内嵌）
+│   └── viewer-embed.html   # 自动化入口：把工程喂给 viewer 并导出
+├── tools/
+│   └── viewer_export.mjs   # headless Chrome 驱动 viewer 导出 SVG/PNG
 ├── tests/
 │   ├── cases/
 │   └── fixtures/
 └── reports/
 ```
+
+## 7.1 官方查看器 easyeda-viewer（离线预览 .eprj3）
+
+`easyeda-viewer` 是嘉立创 EDA 官方的离线查看器（Apache-2.0，单文件 HTML，浏览器内解析/渲染，不联网、不上传）。我们用它做两件事：
+
+- **不打开 EDA 客户端**就能查看/评审 `.eprj3`、`.epro2`、`.zip` 工程
+- **脚本化导出**：`tools/viewer_export.mjs` 用 headless Chrome 打开工程并导出 SVG/PNG
+
+```bash
+# 直接打开（浏览器）
+start web/easyeda-viewer.html
+# 把工程拖进去，或加载 web/viewer-embed.html
+
+# 自动化导出（需要本机 Chrome/Edge；Node >= 18）
+node tools/viewer_export.mjs --zip blank-eprj3.zip --out reports/viewer-test.svg
+```
+
+实测结论（`tests` 之外，见 `reports/viewer-test.svg`）：加载 airhardware 的 `.eprj3` 模板 zip，识别出 3 个文档 `P1(SCH_PAGE) / PCB1(PCB) / Panel1(PANEL)`，导出 1202×857 的 SVG。
+
+**边界**：viewer 只认 EasyEDA 原生文件，不认我们自己的 `design.json`。所以本项目的设计稿预览仍用 `--html` 生成的 Web 原理图；等 EDA 后端能产出 `.eprj3` 后，再走 viewer 做“工程级回看”。
 
 ## 8. 快速开始
 

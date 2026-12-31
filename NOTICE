@@ -1,0 +1,17 @@
+Third-party notices
+===================
+
+web/easyeda-viewer.html
+----------------------
+EasyEDA Viewer v0.7.17 — 离线查看器（单文件 HTML）
+来源：https://github.com/easyeda/easyeda-viewer
+许可：Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0)
+说明：本仓库内嵌该单文件以便离线预览 EasyEDA（嘉立创 EDA 专业版）工程；
+未做修改（仅原样复制）。相关 API 说明见上游 docs/easyeda-viewer-api.md。
+
+参考项目（未直接拷贝代码）
+--------------------------
+- openLuat/airhardware（MIT）— 规范层与工具层的组织方式、中间数据 + 门禁 + 回读比对的工程实践
+- easyeda/easyeda-eprj3-skill（MIT，v2.2.11）— design.json 作为唯一事实来源、五道门禁（validate/erc/lint-layout/drc/intent）、
+  网表对账工具 compare-netlists.cjs；仅作方法参考，未内嵌其 .eprj3 直写引擎
+- zhoushoujianwork/easyeda-agent（MIT）— 嘉立创 EDA 专业版的 typed CLI + 连接器 + Skill；仅作能力调研，未引入

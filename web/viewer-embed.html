@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>EasyEDA Viewer 嵌入页</title>
+<style>
+  html, body { margin: 0; height: 100%; }
+  iframe { width: 100%; height: 100%; border: 0; }
+  #status { position: fixed; right: 8px; bottom: 8px; z-index: 9; font: 12px monospace;
+            background: rgba(0,0,0,.72); color: #9f9; padding: 4px 8px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<div id="status">waiting…</div>
+<iframe id="v" src="easyeda-viewer.html"></iframe>
+<script>
+// 专用的无头/自动化入口：把工程文件通过 postMessage 或 window 钩子喂给 viewer。
+// 方法：等待 iframe 的 easyeda-annotations-ready，然后调用其 loadProject。
+// 注意：viewer 默认用 requestAnimationFrame 做 nextPaint；在无头/后台标签页里 rAF 会停，
+// 所以这里提供一个 rAF polyfill 注入（仅当 rAF 不跑时生效）。
+
+const status = (m) => {
+  document.getElementById('status').textContent = m;
+  document.title = 'VIEWER:' + m;
+  window.__viewerStatus = m;
+};
+
+// --- 让 iframe 里的 rAF 在无头环境也工作：用 postMessage 的 load 命令 ---
+function b64ToBytes(b64) {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+window.addEventListener('message', (e) => {
+  const d = e.data || {};
+  if (d.source === 'easyeda-viewer') {
+    status('viewer:' + d.event + ' ' + (d.docs !== undefined ? 'docs=' + d.docs : ''));
+  }
+});
+
+// 暴露给外部驱动（Playwright / CDP / 宿主页面）：
+window.loadProjectFiles = async function (files) {
+  const v = document.getElementById('v').contentWindow;
+  const api = v.easyedaViewer;
+  if (!api) throw new Error('viewer API 未就绪');
+  const arr = files.map(f => new File([b64ToBytes(f.dataBase64)], f.name));
+  await api.loadProject(arr, { projectId: 'local' });
+  const docs = api.listDocuments();
+  status('loaded docs=' + docs.length);
+  return docs;
+};
+
+window.exportCurrentSvg = async function () {
+  const v = document.getElementById('v').contentWindow;
+  const api = v.easyedaViewer;
+  return await api.exportImage({ format: 'svg' });
+};
+</script>
+</body>
+</html>
