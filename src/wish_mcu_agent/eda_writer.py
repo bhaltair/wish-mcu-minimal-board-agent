@@ -53,54 +53,141 @@ GAP_X, GAP_Y = 30, 24
 MIN_HALF_H = 18    # 小器件（容阻）半高下限：给位号/网络名留位置
 MAX_ROW_H = 240    # 单行最高 240（U1 外接高 230），超过就换行
 GRID = 5           # 原理图网格 5（10mil × 5）；坐标不落网格会报 NETOBJECTONGRID
+BLOCK_GAP = 20     # 两个功能区之间的间距
+BLOCK_PAD = 14     # 区块边框到器件的内边距
+BLOCK_TITLE_H = 24  # 区块标题行高（标题文字画在边框内顶部）
 
-
-def auto_layout(half_sizes: list[tuple[int, int]]) -> list[tuple[int, int]]:
-    """按器件实际外接尺寸做行布局，返回与 half_sizes 同序的中心坐标。
-
-    half_sizes[i] = (half_w, half_h)：器件符号外接框的半宽、半高（来自
-    lib_Symbol.getGeometry 的引脚/本体范围）。行高 = 本行最高器件外接高，
-    行内水平居中、器件间距 GAP_X；一行放不下或行高超过 MAX_ROW_H 就换行。
-    U1（外接高 230）这种高器件自然独占一行，不会再顶出 A4 上沿——
-    旧版固定 6 列网格（y=720 起、行距 130）会让 U1 的 y 外接到 835 > 825，
-    触发 OBJECTOUTSIDESHEET。
-    """
-    items = [(hw, max(hh, MIN_HALF_H)) for hw, hh in half_sizes]
-    rows: list[list[tuple[int, int]]] = []
-    cur: list[tuple[int, int]] = []
-    width = 0
-    for hw, hh in items:
-        add = 2 * hw + (GAP_X if cur else 0)
-        row_h = max([2 * x[1] for x in cur] + [2 * hh])
-        if cur and (width + add > SHEET_W - 2 * MARGIN or row_h > MAX_ROW_H):
-            rows.append(cur)
-            cur, width = [], 0
-            add = 2 * hw
-        cur.append((hw, hh))
-        width += add
-    if cur:
-        rows.append(cur)
-
-    # 先按行算出“理想中心”，再整体对齐到 5 的网格（y 对齐到行、x 对齐到器件）。
-    # 实测：中心坐标不落网格（如 513 / 451）会让引脚和 stub 一起报 NETOBJECTONGRID。
-    placed: list[tuple[int, int]] = []
-    y_top = SHEET_H - MARGIN
-    for row in rows:
-        row_h = max(2 * x[1] for x in row)
-        y_top -= row_h
-        cy = _snap(y_top + row_h / 2)
-        total = sum(2 * x[0] for x in row) + GAP_X * (len(row) - 1)
-        x = (SHEET_W - total) / 2
-        for hw, _ in row:
-            placed.append((_snap(x + hw), cy))
-            x += 2 * hw + GAP_X
-        y_top -= GAP_Y
-    return placed
+# 功能分块：每个区块一块矩形边框 + 一行区名，器件只排在自己区块内。
+# 列布局沿用项目的设计结构：左列 = 电源/稳压/时钟，右列 = 主控/接口。
+# (标题, 器件列表, 列号 0/1)；列内自上而下按列表顺序。
+FUNCTION_BLOCKS: list[tuple[str, list[str], int]] = [
+    ("A · 电源输入 USB-C 5V", ["J1", "F1", "D1", "R4", "R5", "C5"], 0),
+    ("B · 稳压 3.3V", ["U2", "C6", "C7", "C12"], 0),
+    ("D · 时钟 8MHz / 32.768kHz", ["Y1", "Y2", "C8", "C9", "C10", "C11"], 0),
+    ("C · 主控 STM32F103C8T6", ["U1", "C1", "C2", "C3", "C4", "R1", "R2", "R3", "R7", "SW1"], 1),
+    ("E · 接口 / 指示", ["U3", "J2", "J3", "R6", "D2"], 1),
+]
 
 
 def _snap(v: float) -> int:
     """把坐标吸附到最近的 GRID 倍数（四舍五入）。"""
     return int(round(v / GRID) * GRID)
+
+
+def _measure_block(half_sizes: list[tuple[int, int]], inner_max: int) -> tuple[list[list], int, int]:
+    """在给定可用宽度内折行，返回 (行列表, 块宽, 块高)。
+
+    half_sizes[i] = (half_w, half_h)。行高 = 本行最高器件外接高；
+    块宽/块高包含边框内边距与标题行。
+    """
+    rows: list[list[tuple[int, int]]] = []
+    cur: list[tuple[int, int]] = []
+    for hw, hh in half_sizes:
+        hh = max(hh, MIN_HALF_H)
+        row_w = sum(2 * x[0] for x in cur) + GAP_X * len(cur)
+        row_h = max([2 * x[1] for x in cur] + [2 * hh])
+        if cur and (row_w + 2 * hw > inner_max or row_h > MAX_ROW_H):
+            rows.append(cur)
+            cur = []
+        cur.append((hw, hh))
+    if cur:
+        rows.append(cur)
+    content_w = max(sum(2 * x[0] for x in r) + GAP_X * (len(r) - 1) for r in rows)
+    content_h = sum(max(2 * x[1] for x in r) for r in rows) + GAP_Y * (len(rows) - 1)
+    return rows, content_w + 2 * BLOCK_PAD, content_h + 2 * BLOCK_PAD + BLOCK_TITLE_H
+
+
+def _place_block(rows: list[list[tuple[int, int]]], box: tuple[int, int, int, int]) -> list[tuple[int, int]]:
+    """把折好的行放进区块矩形，行内居中、坐标吸附网格。"""
+    x0, _, x1, y1 = box
+    inner_w = x1 - x0 - 2 * BLOCK_PAD
+    placed: list[tuple[int, int]] = []
+    y_top = y1 - BLOCK_TITLE_H - BLOCK_PAD
+    for row in rows:
+        row_h = max(2 * x[1] for x in row)
+        cy = _snap(y_top - row_h / 2)
+        total = sum(2 * x[0] for x in row) + GAP_X * (len(row) - 1)
+        cx = x0 + BLOCK_PAD + (inner_w - total) / 2
+        for hw, _ in row:
+            placed.append((_snap(cx + hw), cy))
+            cx += 2 * hw + GAP_X
+        y_top -= row_h + GAP_Y
+    return placed
+
+
+def block_layout(
+    design: BoardDesign, half_sizes: dict[str, tuple[int, int]]
+) -> tuple[list[dict[str, Any]], list[tuple[str, int, int, int, int]]]:
+    """按功能分块排版。
+
+    返回 (器件坐标, 区块边框列表)：
+    - 器件坐标：[{designator, x, y, half_w, half_h}]，顺序与 design.components 一致；
+    - 区块边框：[(title, x0, y0, x1, y1)]，矩形按“左下角 + 宽高”写入。
+    未列入 FUNCTION_BLOCKS 的器件进“其他”块（左列底部），不漏画。
+    """
+    def sizes_of(des_list: list[str]) -> list[tuple[int, int]]:
+        return [half_sizes[d] for d in des_list if d in half_sizes]
+
+    assigned: dict[str, int] = {}
+    col_blocks: dict[int, list[tuple[str, list[str]]]] = {0: [], 1: []}
+    for title, des_list, col in FUNCTION_BLOCKS:
+        members = [d for d in des_list if d in design.components]
+        if not members:
+            continue
+        col_blocks[col].append((title, members))
+        assigned.update({d: col for d in members})
+    extra = [c.designator for c in design.components.values() if c.designator not in assigned]
+    if extra:
+        col_blocks[0].append(("其他", extra))
+
+    # 1) 两列各占一半可用宽度：块内自动折行，尺寸按列宽约束计算
+    avail = SHEET_W - 2 * MARGIN
+    col_w = [(avail - BLOCK_GAP) // 2] * 2
+    col_w[1] = avail - BLOCK_GAP - col_w[0]
+    heights = [0, 0]
+    for col in (0, 1):
+        inner_max = col_w[col] - 2 * BLOCK_PAD
+        for title, members in col_blocks[col]:
+            sz = sizes_of(members)
+            _, _, bh = _measure_block(sz, inner_max)
+            heights[col] += bh
+        heights[col] += BLOCK_GAP * max(0, len(col_blocks[col]) - 1)
+    total_w = col_w[0] + col_w[1] + BLOCK_GAP
+    total_h = max(heights)
+    x0 = _snap((SHEET_W - total_w) / 2)
+    col_x = [x0, x0 + col_w[0] + BLOCK_GAP]
+
+    # 2) 逐块放置：自顶向下（y 从图纸上沿往下扣）
+    coords: dict[str, tuple[int, int]] = {}
+    boxes: list[tuple[str, int, int, int, int]] = []
+    for col in (0, 1):
+        y_top = _snap((SHEET_H + total_h) / 2)
+        for title, members in col_blocks[col]:
+            sz = sizes_of(members)
+            rows, bw, bh = _measure_block(sz, col_w[col] - 2 * BLOCK_PAD)
+            box = (col_x[col], y_top - bh, col_x[col] + col_w[col], y_top)
+            boxes.append((title, *box))
+            for d, (x, y) in zip([m for m in members if m in half_sizes], _place_block(rows, box)):
+                coords[d] = (x, y)
+            y_top -= bh + BLOCK_GAP
+
+    if len(coords) != len(half_sizes):
+        missing = set(half_sizes) - set(coords)
+        raise RuntimeError(f"功能分块漏排器件: {sorted(missing)}")
+    ordered = [
+        {"designator": c.designator, "x": coords[c.designator][0], "y": coords[c.designator][1],
+         "half_w": half_sizes[c.designator][0], "half_h": half_sizes[c.designator][1]}
+        for c in design.components.values()
+    ]
+    return ordered, boxes
+
+
+# 兼容旧调用：只给尺寸列表时的行布局（无功能分区）
+def auto_layout(half_sizes: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    """按器件外接尺寸做行布局（旧接口，保留给测试/调用方）。"""
+    rows, _, _ = _measure_block(half_sizes, SHEET_W - 2 * MARGIN)
+    box = (0, 0, SHEET_W, SHEET_H)
+    return _place_block(rows, box)
 
 
 # ---------------------------------------------------------------------- 器件
@@ -149,12 +236,14 @@ return out;
     if missing:
         raise RuntimeError(f"以下立创编号在库中查不到: {missing}")
 
-    half_sizes = _symbol_half_sizes(devs, design)
-    coords = auto_layout(half_sizes)
+    half_sizes = dict(zip((c.designator for c in design.components.values()),
+                          _symbol_half_sizes(devs, design)))
+    coords, boxes = block_layout(design, half_sizes)
     placed: list[dict[str, Any]] = []
-    for i, (c, (x, y)) in enumerate(zip(design.components.values(), coords)):
+    for c, pos in zip(design.components.values(), coords):
+        x, y = pos["x"], pos["y"]
         d = devs[c.lcsc_id]
-        hw, hh = half_sizes[i]
+        hw, hh = half_sizes[c.designator]
         code = f"""
 const r = await eda.sch_SourcePrimitiveComponent.add({{
   projectId: {json.dumps(project_id)},
@@ -174,6 +263,28 @@ return r;
         placed.append({"designator": c.designator, "lcsc": c.lcsc_id, "name": d["name"],
                        "primitiveId": res["value"]["value"]["primitiveId"], "x": x, "y": y,
                        "half_w": hw, "half_h": hh})
+    # 区块边框 + 区名（写盘接口：矩形按“左下角 + 宽高”，文本按锚点）
+    for title, bx0, by0, bx1, by1 in boxes:
+        code = f"""
+const r = await eda.sch_SourcePrimitiveRectangle.add({{
+  projectId: {json.dumps(project_id)},
+  schematicName: {json.dumps(schematic)},
+  pageName: {json.dumps(page)},
+  x: {bx0}, y: {by0}, width: {bx1 - bx0}, height: {by1 - by0}
+}});
+const t = await eda.sch_SourcePrimitiveText.add({{
+  projectId: {json.dumps(project_id)},
+  schematicName: {json.dumps(schematic)},
+  pageName: {json.dumps(page)},
+  text: {json.dumps(title)},
+  x: {bx0 + BLOCK_PAD}, y: {by1 - BLOCK_TITLE_H // 2}
+}});
+return {{ r, t }};
+"""
+        res = run_lceda(code, session)
+        ok = bool(res.get("ok") and res.get("value", {}).get("r", {}).get("ok")
+                  and res.get("value", {}).get("t", {}).get("ok"))
+        placed.append({"block": title, "x0": bx0, "y0": by0, "x1": bx1, "y1": by1, "ok": ok})
     return placed
 
 
@@ -275,8 +386,10 @@ return r;
 # ---------------------------------------------------------------------- 主流程
 def write_project(session: str, project_id: str, schematic: str, page: str, tab_id: str, design: BoardDesign) -> dict[str, Any]:
     placed = place_components(session, project_id, schematic, page, design)
-    layout = {p["designator"]: (p["x"], p["y"]) for p in placed}
-    pins = read_pins(session, project_id, schematic, page, placed)
+    parts = [p for p in placed if p.get("primitiveId")]          # 器件
+    blocks = [p for p in placed if p.get("block")]              # 功能区块边框/区名
+    layout = {p["designator"]: (p["x"], p["y"]) for p in parts}
+    pins = read_pins(session, project_id, schematic, page, parts)
     wires = add_wires(session, project_id, schematic, page, design, pins, layout)
 
     saved = run_lceda(
@@ -285,7 +398,7 @@ def write_project(session: str, project_id: str, schematic: str, page: str, tab_
         "return { s, w };",
         session,
     )
-    return {"placed": placed, "pins": pins, "wires": wires, "saved": saved}
+    return {"placed": parts, "blocks": blocks, "pins": pins, "wires": wires, "saved": saved}
 
 
 def verify_project(session: str, page_uuid: str, project_id: str) -> dict[str, Any]:

@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.3.3] - 2026-12-31
+
+### Changed
+
+- 原理图自动布局改为**按功能分块**（`FUNCTION_BLOCKS`）：
+  - 左列：A 电源输入 USB-C 5V / B 稳压 3.3V / D 时钟 8MHz+32.768kHz
+  - 右列：C 主控 STM32F103C8T6（含去耦/BOOT/NRST）/ E 接口与指示
+  - 每块写入一条矩形边框 + 一行区名（`sch_SourcePrimitiveRectangle.add` / `Text.add`），
+    器件只排在自己块内，块内仍按外接高度折行并吸附 5 网格
+  - 两列各占一半可用宽度（535），块内自动折行；未列入的器件进“其他”块兜底
+- 新增 `block_layout()`（返回器件坐标 + 区块边框），保留旧 `auto_layout()` 作为无分区行布局
+
+### Verified
+
+- v6 工程：31 器件 / 5 区块（边框+区名）/ 102 stub 写入成功
+- 21 网络与 v5 完全一致；DRC 仍是 2 组 `CHECKFLOATPIN`（与 v5 同批未用引脚）
+- `reports/v6-schematic.svg`：easyeda-viewer 导出 1155×671，5 个区块标题全部渲染
+
 ## [0.3.2] - 2026-12-31
 
 ### Fixed
