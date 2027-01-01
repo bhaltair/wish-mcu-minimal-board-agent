@@ -247,6 +247,30 @@ v10 实测（工程 `wish-mcu-v10-1798776630000`）：
   只在该侧加长留白，两根排针才能排进一行；switch 类别行高加 `SWITCH_EXTRA_H=16`，
   给下移 40 的型号（`TS-1187A-B-A-B`）在行间留出落点，不压下一行的网名
 
+### ReAct 自纠正循环（v10.1，`react.py` + `svg_check.py`）
+
+布局参数与符号几何、网名宽度的相互作用无法一次算对（stub 太短、标题贴框、本体出框、行高不够——
+v9→v10 的每个问题都属于这一类）。写入链路现在是闭环：
+
+1. **Act**：清页 → `write_project` 按当前布局参数重写 → 归一化符号字号；
+2. **Observe**：`viewer_export.mjs` 导出 SVG → `svg_check.check_svg` 报 5 类违规
+   （文字互压 / 网名压文字 / 网名压图形 / 黑字压图形 / 越出图框），全部按 Arial 真实字宽；
+3. **Reason**：`plan_fixes` 按违规类型映射到参数的单向调整（加净空规则不收缩、越界只收缩，
+   同方向两轮无改善即停，防震荡）；`set_layout_params()` 覆盖 `eda_writer` 的 16 个可调布局参数；
+4. **再 Act**，最多 N 轮（CLI `--react N`），每轮参数/违规/动作记入 trace 落盘。
+
+```bash
+PYTHONPATH=src python -m wish_mcu_agent.eda_writer \
+  --session <会话> --project <工程 UUID> --design-json reports/design.json \
+  --react 4 --svg-out reports/react.svg --out write.json
+```
+
+- OFFLINE 会话查不了元件库：`place_components/write_project/refine` 接受符号几何缓存
+  `devs`（ONLINE 会话查询一次即可复用），这也是每轮重写不重复查库的提速手段
+- 检测器单跑：`PYTHONPATH=src python -m wish_mcu_agent.svg_check reports/v10-schematic.svg`
+  （当前 v10：texts=361 / segments=667 / violations=0）
+
+
 ## 9. 测试案例
 
 仓库须包含至少 3 个可运行测试案例。当前 3 个案例都有自动化测试或可复现命令：

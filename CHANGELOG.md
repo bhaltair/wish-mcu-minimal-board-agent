@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.6.0] - 2027-01-01
+
+### Added（ReAct 自纠正循环：写工程 → 导 SVG 检测 → 调参数 → 重写）
+
+- 新模块 `react.py`（循环本体）+ `svg_check.py`（Observe 层检测器）+ `eda_writer.py`
+  参数化改造（`set_layout_params()/reset_layout_params()/P(name)`，16 个布局参数可运行时覆盖）：
+  布局生成是确定性的，但参数与符号几何、网名宽度的相互作用无法一次算对——v9→v10 踩的每个
+  坑（stub 太短、标题贴框、本体出框、行高不够）都属于这一类，现在变成自动闭环，
+  CLI `--react N` 开启，每轮参数/违规/动作记入 trace
+- `svg_check.py`：五类几何检查（文字互压 / 网名压文字 / 网名压图形 / 黑字压图形 / 越出 A4 图框），
+  全部按 Arial 真实字宽；单跑 `python -m wish_mcu_agent.svg_check <svg>`
+- `place_components/write_project/refine` 接受符号几何缓存 `devs`：OFFLINE 会话查不了元件库
+  （`lib_Device.getByLcscIds` 需要 ONLINE），且每轮重写不必重复查库
+- E2E 实测：故意用坏参数（ROW_GAP=0 / GAP_X=5 / MIN_HALF_H=10）写一轮 → round 0 检出 17 处违规 →
+  自动调整 4 个参数（ROW_GAP 0→4、MIN_HALF_H 10→14、SWITCH_EXTRA_H 16→20、BLOCK_TITLE_DY 13→16）→
+  round 1 零违规通过
+- 规则设计的实测教训：TEXT_VS_GRAPHICS 的杠杆是**扩行高**（ROW_GAP/MIN_HALF_H/SWITCH_EXTRA_H），
+  不是把文字推得更远——`NAME_BELOW_CLEAR/SWITCH_VALUE_DROP` 增大只会把型号推进下方边框/网名，
+  E2E 第一版按"推文字"调了 4 轮不收敛，改成"扩行高"后 1 轮收敛
+
+### Fixed（react 循环不再破坏图框/标题栏）
+
+- 图框/标题栏是页面上的一个无位号组件（partId `pid8a…`）+ A4 图框符号文档（`Drawing-Symbol_A4`）：
+  无差别清页把它删掉后，客户端保存时连符号文档一起丢，SVG 从此无边框无标题栏
+- `clear_page()` 只删 designators 集合内的器件（`sch_SourcePrimitiveComponent.get` 逐个读位号，
+  读不到的保留）；冒烟验证：清页重写后 `svg_check` 0 违规、标题栏在
+- `write_project` 的 `waitForAllDocsConsistent` 加 8s 上限（部分会话状态下会永久挂起）；
+  新会话需轮询 `getCurrentProjectInfo()` 到非空再做画布操作
+
 ## [0.5.2] - 2027-01-01
 
 ### Fixed（器件伸出区块边框）

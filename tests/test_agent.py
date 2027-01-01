@@ -126,6 +126,93 @@ def test_symbol_pin_font_normalized():
         assert normalize_symbol_fonts(td) == 0               # 幂等
 
 
+def test_layout_params_override():
+    """布局参数可覆盖：改 ROW_GAP 布局要变，reset 后回到默认。"""
+    from wish_mcu_agent import eda_writer as W
+
+    agent = WishAgent()
+    design = agent.run(VALID).design
+    assert design is not None
+    half = {des: (25, 14) for des in design.components}
+    coords0, boxes0 = W.block_layout(design, half)
+    W.set_layout_params(ROW_GAP=24)
+    try:
+        _, boxes1 = W.block_layout(design, half)
+        assert boxes0 != boxes1, "覆盖 ROW_GAP 后布局应变化"
+    finally:
+        W.reset_layout_params()
+    _, boxes2 = W.block_layout(design, half)
+    assert boxes0 == boxes2, "reset 后布局应回到默认"
+    # 不可调参数要拒绝
+    try:
+        W.set_layout_params(SHEET_W=999)
+        raise AssertionError("应拒绝不可调参数")
+    except KeyError:
+        pass
+
+
+def test_react_plan_fixes():
+    """违规类型 → 参数调整方向的单向性：加净空规则不收缩，越界只收缩。"""
+    from wish_mcu_agent import eda_writer as W
+    from wish_mcu_agent.react import plan_fixes
+
+    W.reset_layout_params()
+    f1 = plan_fixes({"counts": {"TEXT_OVERLAP": 2}})
+    assert f1["ROW_GAP"] > W.P("ROW_GAP") and f1["MIN_HALF_H"] > W.P("MIN_HALF_H")
+
+    f2 = plan_fixes({"counts": {"NET_VS_GRAPHICS": 1}})
+    assert f2["STUB_LEN"] > W.P("STUB_LEN") and f2["STUB_NUM_GAP"] > W.P("STUB_NUM_GAP")
+
+    f3 = plan_fixes({"counts": {"TEXT_VS_GRAPHICS": 1}})
+    assert f3["ROW_GAP"] > W.P("ROW_GAP") and f3["MIN_HALF_H"] > W.P("MIN_HALF_H")
+    assert f3["SWITCH_EXTRA_H"] > W.P("SWITCH_EXTRA_H")
+    # 推文字类参数不能动（会把自己推进下方边框/网名，实测越调越糟）
+    assert "NAME_BELOW_CLEAR" not in f3 and "SWITCH_VALUE_DROP" not in f3
+
+    f4 = plan_fixes({"counts": {"OUT_OF_SHEET": 3}})
+    assert f4["STUB_LEN"] < W.P("STUB_LEN") and f4["ROW_GAP"] < W.P("ROW_GAP")
+
+    # 迭代收敛性：反复按“文字重叠”加行距不会死循环（同方向会 stalled）
+    W.reset_layout_params()
+    seen = []
+    for _ in range(10):
+        fixes = plan_fixes({"counts": {"TEXT_OVERLAP": 1}})
+        if fixes in seen:
+            break
+        seen.append(fixes)
+        W.set_layout_params(**fixes)
+    W.reset_layout_params()
+
+
+def test_svg_check_synthetic():
+    """svg_check 能检出文字重叠与越界，干净 SVG 通过。"""
+    import tempfile
+
+    from wish_mcu_agent.svg_check import check_svg
+
+    svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1170 825">'
+           '<text x="100" y="-500" font-size="8" fill="#0000ff">GND</text>'
+           '<text x="103" y="-500" font-size="8" fill="#000000">U1</text>'
+           '<polyline points="100,-520 140,-520" stroke="#008700"/>'
+           '</svg>')
+    with tempfile.TemporaryDirectory() as td:
+        p = Path(td) / "t.svg"
+        p.write_text(svg, encoding="utf-8")
+        r = check_svg(str(p))
+        kinds = r["counts"]
+        assert kinds.get("TEXT_OVERLAP", 0) >= 1, r
+        assert kinds.get("NET_VS_TEXT", 0) >= 1, r
+        # 干净 SVG：文字与线远离，图框内
+        ok_svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1170 825">'
+                  '<text x="100" y="-500" font-size="8" fill="#0000ff">GND</text>'
+                  '<polyline points="100,-510 140,-510" stroke="#008700"/>'
+                  '<text x="300" y="-500" font-size="8" fill="#000000">U1</text>'
+                  '</svg>')
+        p.write_text(ok_svg, encoding="utf-8")
+        r2 = check_svg(str(p))
+        assert r2["ok"], r2["violations"]
+
+
 def main() -> int:
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     failed = 0
