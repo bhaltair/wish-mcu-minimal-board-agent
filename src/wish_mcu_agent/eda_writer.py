@@ -94,6 +94,8 @@ STUB_BODY_GAP = 2.0            # 无引脚号占位的两脚/被动器件：网�
 NUM_PIN_CATEGORIES = {"mcu", "regulator", "serial", "header", "connector", "switch"}
 SWITCH_VALUE_DROP = 34         # 轻触开关的型号文字默认压在下面两个引脚行上，下移 34 让开网名
 SWITCH_DESIGNATOR_RAISE = 26   # 轻触开关的位号上移到顶排引脚号之上（默认位置会与“1 SW1 2”挤在一行）
+NAME_BELOW_CLEAR = 9.0         # 短本体器件：型号（Name）文字基线放到本体下沿以下这么多，字顶不再压住本体边框
+NAME_BELOW_CATEGORIES = {"tvs", "crystal_hse", "crystal_lse", "regulator"}
 _STUB_BY_DES: dict[str, int] = {}   # place_components 计算出的每器件 stub 长度（含 STUB_OVERRIDES）
 
 
@@ -462,6 +464,19 @@ const r2 = await eda.sch_SourcePrimitiveComponent.updateAttribute({{
   primitiveId: {json.dumps(pid)}, key: 'Name', x: {x - 10}, y: {y - SWITCH_VALUE_DROP}, valueVisible: true
 }});
 return {{ r1, r2 }};
+""", session)
+        # 库符号的型号文字（Name）默认基线只在本体下沿下方约 4.4，而字顶高约 6.2，会压住本体下边框：
+        # 短本体器件（TVS/晶振/稳压）把 Name 下移到本体下沿以下 NAME_BELOW_CLEAR，x 对齐本体左沿。
+        if c.category in NAME_BELOW_CATEGORIES:
+            bb = d.get("bodyBBox") or {}
+            nx = x + float(bb.get("minX", 0)) + 0.5
+            ny = y + float(bb.get("minY", -10)) - NAME_BELOW_CLEAR
+            run_lceda(f"""
+const r = await eda.sch_SourcePrimitiveComponent.updateAttribute({{
+  projectId: {json.dumps(project_id)}, schematicName: {json.dumps(schematic)}, pageName: {json.dumps(page)},
+  primitiveId: {json.dumps(pid)}, key: 'Name', x: {nx}, y: {ny}, valueVisible: true
+}});
+return r;
 """, session)
     # 区块边框 + 区名（写盘接口：矩形按“左下角 + 宽高”，文本按锚点）
     for title, bx0, by0, bx1, by1 in boxes:
