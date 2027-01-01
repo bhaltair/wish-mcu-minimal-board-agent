@@ -207,20 +207,31 @@ PYTHONPATH=src python tests/test_agent.py
 
 README 在功能实现后会补充真实安装步骤、运行命令和各案例预期结果。
 
-### 写入嘉立创 EDA 工程并回读校验（v9）
+### 写入嘉立创 EDA 工程并回读校验（v10）
 
 ```bash
 PYTHONPATH=src python -m wish_mcu_agent.eda_writer \
   --session <lceda-pro 会话> --project <工程 UUID> \
-  --design-json reports/design.json --out v9_write.json --verify
+  --design-json reports/design.json --out v10_write.json --verify
 ```
 
-v9 实测（工程 `wish-mcu-v9-1798728693557`）：
+v10 实测（工程 `wish-mcu-v10-1798776630000`）：
 
 - 写入 30 器件 / 103 条带网名 stub（103/103 成功）/ 6 个功能区块
 - 回读网表逐引脚比对：103 个已接引脚与 design.json **0 差异**；20 个网络 0 差异，0 个单端口网络
 - 原理图 DRC：仅 2 组 `CHECKFLOATPIN`（设计上未使用的 34 个引脚：U1 未用 IO、J1 SBU1/SBU2、U2.4、U3 RTS#/CTS#/TNOW），无越界、无网格告警、无网络冲突
-- `tools/viewer_export.mjs` 导出 `reports/v9-schematic.svg`（1155×816），30 个位号齐全
+- 文字/图形冲突检查：SVG 中全部文字两两互比 **0 重叠**（v9 有 5 处网名压引脚号/型号）、蓝色网名压图形线段 0 处（v9 有 10 处）
+- `tools/viewer_export.mjs` 导出 `reports/v10-schematic.svg`（1155×816），30 个位号齐全
+
+版式要点（`eda_writer.py`）：
+
+- stub 长度不再固定 50：`compute_stub_lengths()` 对每个已接引脚按“本侧最长网名 + 引脚号占位 + 本体边缘”
+  算所需长度（`2×(w + keep + dx)`，向上取 5 网格），再取该器件各引脚最大值；本设计结果为
+  U1=85、J1=100、J3=85、C11=70、C10/Y2/U2/U3=60，其余 50
+- 网名画在 stub 中点并向右生长，所以左侧引脚的 stub 必须 ≥ 2×（网名宽 + 引脚号占位），这是 v9 网名压引脚号的根因
+- 单列排针（J2/J3）整列引脚位于符号左侧，stub 必须向左引出（旧逻辑误判成向右、穿进符号本体）
+- 轻触开关：位号上移 26（避开顶排引脚号）、型号（`Name` 属性）下移 34（避开下方 GND 网名）；LED 位号定位在符号右侧
+- `GAP_X=5` 仅为视觉留白（器件占位宽已含 stub 与网名），给加长 stub 腾出版面；区块仍全部落在 A4 内且不压标题栏
 
 ## 9. 测试案例
 

@@ -19,6 +19,7 @@
 from __future__ import annotations
 
 import json
+import math
 import subprocess
 from typing import Any
 
@@ -69,7 +70,7 @@ SHEET_W, SHEET_H = 1170, 825
 MARGIN = 40        # 器件外接框离图纸边的最小距离
 GRID = 5           # 原理图网格 5（10mil × 5）；坐标不落网格会报 NETOBJECTONGRID
 STUB_LEN = 50      # 引脚外伸短线长度：蓝色网名画在 stub 上方，stub 要盖住最长网名（9 字符约 56）
-GAP_X = 20         # 同行器件间距（每个器件的外接宽已含两侧 stub，20 只是视觉留白）
+GAP_X = 5          # 同行器件间距（器件外接宽已含两侧 stub，值只作视觉留白；留 5 让长网名的行仍能排满一行）
 ROW_GAP = 16       # 行间距
 BLOCK_GAP = 16     # 两个功能区之间的间距
 BLOCK_PAD = 12     # 区块边框到器件的内边距
@@ -83,6 +84,74 @@ TITLE_BLOCK = (460, 10, 1160, 190)      # 标题栏占位（x0,y0,x1,y1），区
 STUB_OVERRIDES = {"J1": 100}  # 引脚号特别长的器件（USB-C 的 A1B12…）加长 stub，让网名避开引脚号
 HEADER_EXTRA_H = 12           # 排针（header）的位号/型号文字画在符号下方，多留一点行高
 FLOAT_W = 400                 # 放在左下角（标题栏左侧）的区块宽度
+# ---- 网名/stub 长度模型 -------------------------------------------------
+# 蓝色网名的文字宽度（原理图字号 8：ASCII 约 0.56em/字符）；网名挂在 stub 中点，
+# 左侧引脚的网名从 stub 中点向右生长，会越过 stub 压到引脚号/本体——所以
+# 每个器件按“它这一侧最长网名 + 引脚号占位 + 本体边缘”算所需 stub 长度。
+LABEL_CHAR_W = 4.48            # 单个字符宽度（fs=8 时实测 0.56*8）
+STUB_NUM_GAP = 7.0             # 网名末端离引脚号的最小间隙（≥ 一个字符宽，放大看也不贴）
+STUB_BODY_GAP = 2.0            # 无引脚号占位的两脚/被动器件：网名末端离本体边缘的间隙
+NUM_PIN_CATEGORIES = {"mcu", "regulator", "serial", "header", "connector", "switch"}
+SWITCH_VALUE_DROP = 34         # 轻触开关的型号文字默认压在下面两个引脚行上，下移 34 让开网名
+SWITCH_DESIGNATOR_RAISE = 26   # 轻触开关的位号上移到顶排引脚号之上（默认位置会与“1 SW1 2”挤在一行）
+_STUB_BY_DES: dict[str, int] = {}   # place_components 计算出的每器件 stub 长度（含 STUB_OVERRIDES）
+
+
+def stub_len_for(designator: str | None) -> int:
+    """该器件（当前设计）实际使用的 stub 长度。"""
+    d = designator or ""
+    return _STUB_BY_DES.get(d, STUB_OVERRIDES.get(d, STUB_LEN))
+
+
+def compute_stub_lengths(design: BoardDesign, devs: dict[str, Any]) -> dict[str, int]:
+    """按符号几何与每个引脚上的网名，算出每器件需要的 stub 长度（向上取 GRID 整数倍）。"""
+    pin_net: dict[tuple[str, str], str] = {}
+    for net in design.nets.values():
+        for port in net.ports:
+            des, pin = port.split(".", 1)
+            pin_net[(des, pin)] = net.name
+    out: dict[str, int] = {}
+    for c in design.components.values():
+        des = c.designator
+        base = STUB_OVERRIDES.get(des, STUB_LEN)
+        dev = devs.get(c.lcsc_id) or {}
+        raw = dev.get("pins") or []
+        if not raw:
+            out[des] = base
+            continue
+        pinmap = {(p.get("n") or p.get("pinNumber")): (p["x"], p["y"]) for p in raw}
+        pts = [(p["x"], p["y"]) for p in raw]
+        hw = max(abs(x) for x, _ in pts)
+        bbox = dev.get("bodyBBox") or {}
+        if bbox.get("minX") is not None:
+            body_l = max(0.0, -float(bbox["minX"]))
+        else:
+            pin_len = max([float(p.get("len") or 10) for p in raw] + [10.0])
+            body_l = max(0.0, hw - pin_len)
+        need = float(base)
+        for (d2, pin), netname in pin_net.items():
+            if d2 != des:
+                continue
+            w = LABEL_CHAR_W * len(netname)
+            xy = pinmap.get(pin)
+            if xy is None:
+                # 合并焊盘（如 USB-C 的 A1B12/A4B9）在原始符号里找不到同名引脚：按最保守位置估
+                if c.category in NUM_PIN_CATEGORIES:
+                    keep = body_l + 0.5 + LABEL_CHAR_W * len(pin) + STUB_NUM_GAP
+                else:
+                    keep = body_l + STUB_BODY_GAP
+                need = max(need, 2.0 * (w + keep - hw))
+                continue
+            line = _stub_for([xy[0], xy[1]], (0, 0), netname, None, False, pts, 1)
+            dx = line[1][0] - line[0][0]
+            if dx < 0:   # 左侧引脚：网名向右生长，会撞到引脚号/本体
+                if c.category in NUM_PIN_CATEGORIES:
+                    keep = body_l + 0.5 + LABEL_CHAR_W * len(pin) + STUB_NUM_GAP
+                else:
+                    keep = body_l + STUB_BODY_GAP
+                need = max(need, 2.0 * (w + keep + xy[0]))
+        out[des] = max(base, int(math.ceil(need / GRID - 1e-9) * GRID))
+    return out
 
 # 功能分块：每个区块一块矩形边框 + 一行区名，器件只排在自己区块内。
 # 列布局：左列 = 电源输入/稳压/时钟，右列 = 主控/接口。
@@ -167,7 +236,7 @@ def _side_label_pad(ndots: int, category: str = "", right_pins: bool = True,
     占位半宽已统一加 STUB_LEN（stub + 画在其上方的网名）；个别器件
     （STUB_OVERRIDES）需要更长的 stub 时，把加长部分作为额外留白。
     """
-    extra = max(0, STUB_OVERRIDES.get(designator or "", STUB_LEN) - STUB_LEN)
+    extra = max(0, stub_len_for(designator) - STUB_LEN)
     return (extra, extra)
 
 
@@ -311,8 +380,9 @@ for (const id of ids) {{
     try {{ geo = await eda.lib_Symbol.getGeometry(d.symbol.uuid, d.libraryUuid); }} catch (e) {{}}
     out[id] = {{
       name: d.name, libraryUuid: d.libraryUuid,
-      pins: geo ? (geo.pins || []).map(p => ({{ x: p.x, y: p.y }})) : [],
+      pins: geo ? (geo.pins || []).map(p => ({{ x: p.x, y: p.y, n: p.pinNumber, side: p.side, len: p.length }})) : [],
       fullBBox: geo ? geo.fullBBox : null,
+      bodyBBox: geo ? geo.bodyBBox : null,
     }};
   }} catch (e) {{ out[id] = {{ error: String(e) }}; }}
 }}
@@ -328,6 +398,9 @@ return out;
 
     half_sizes = dict(zip((c.designator for c in design.components.values()),
                           _symbol_half_sizes(devs, design)))
+    # 按“最长网名 + 引脚号占位 + 本体边缘”算每个器件需要的 stub 长度，写入模块级表
+    global _STUB_BY_DES
+    _STUB_BY_DES = compute_stub_lengths(design, devs)
     # 需要左右留白网络名文字的器件：横向摆放且引脚不都在中心线上的多脚器件
     # （IC/连接器/按键/稳压/UART）。两脚横放的 F1/D1 用 LABEL_HALF_PAD 已留足。
     ndots: dict[str, int] = {}
@@ -375,6 +448,20 @@ const r = await eda.sch_SourcePrimitiveComponent.updateAttribute({{
   primitiveId: {json.dumps(pid)}, key: 'Designator', x: {x + 15}, y: {y}, valueVisible: true
 }});
 return r;
+""", session)
+        # 轻触开关：位号默认与顶排引脚号挤在一行、型号文字默认画在下方两个引脚行上
+        # （会与 GND 网名重叠）。位号上移 SWITCH_DESIGNATOR_RAISE、型号下移 SWITCH_VALUE_DROP。
+        if c.category == "switch":
+            run_lceda(f"""
+const r1 = await eda.sch_SourcePrimitiveComponent.updateAttribute({{
+  projectId: {json.dumps(project_id)}, schematicName: {json.dumps(schematic)}, pageName: {json.dumps(page)},
+  primitiveId: {json.dumps(pid)}, key: 'Designator', x: {x - 10}, y: {y + SWITCH_DESIGNATOR_RAISE}, valueVisible: true
+}});
+const r2 = await eda.sch_SourcePrimitiveComponent.updateAttribute({{
+  projectId: {json.dumps(project_id)}, schematicName: {json.dumps(schematic)}, pageName: {json.dumps(page)},
+  primitiveId: {json.dumps(pid)}, key: 'Name', x: {x - 10}, y: {y - SWITCH_VALUE_DROP}, valueVisible: true
+}});
+return {{ r1, r2 }};
 """, session)
     # 区块边框 + 区名（写盘接口：矩形按“左下角 + 宽高”，文本按锚点）
     for title, bx0, by0, bx1, by1 in boxes:
@@ -458,9 +545,16 @@ def _stub_for(pin_xy: list[int], comp_xy: tuple[int, int], net: str,
     cxs = [p[0] for p in comp_pins]
     cys = [p[1] for p in comp_pins]
     on_center = (px == cx and py == cy)
-    # 横向两脚器件（F1/D1）的引脚在中心线上：左右任选
-    if on_center or (min(cxs) == max(cxs)):
+    if on_center:
+        # 引脚就在器件中心：左右任选安全方向
         opts = [(+stub_len, 0), (-stub_len, 0)]
+    elif min(cxs) == max(cxs):
+        # 所有引脚在同一列：单列排针（J2/J3）整列都在器件左侧→向左；
+        # 只有整列正好落在中心轴（px == cx，竖直两脚符号）才按上下伸出。
+        if px == cx:
+            opts = [(0, stub_len if py > cy else -stub_len), (0, -stub_len if py > cy else stub_len)]
+        else:
+            opts = [(stub_len if px > cx else -stub_len, 0)]
     else:
         # 引脚在某一边上：
         # - 左右边：这一列 x 不是最左/最右且有上下延伸 → 向左/向右
@@ -532,7 +626,7 @@ def build_stubs(design: BoardDesign, pins: dict[str, dict[str, list[int]]],
                 continue
             stubs.append({"designator": des, "pin": pin, "net": net,
                           "line": _stub_for(xy, comp_xy, net, all_pins, rotate=rot, comp_pins=comp_pins,
-                                            stub_len=STUB_OVERRIDES.get(des, STUB_LEN))})
+                                            stub_len=stub_len_for(des))})
     return stubs
 
 
