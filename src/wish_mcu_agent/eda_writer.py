@@ -84,6 +84,7 @@ OVERLAY_CATEGORIES: set[str] = set()
 TITLE_BLOCK = (460, 10, 1160, 190)      # 标题栏占位（x0,y0,x1,y1），区块不得进入
 STUB_OVERRIDES = {"J1": 100}  # 引脚号特别长的器件（USB-C 的 A1B12…）加长 stub，让网名避开引脚号
 HEADER_EXTRA_H = 12           # 排针（header）的位号/型号文字画在符号下方，多留一点行高
+SWITCH_EXTRA_H = 16           # 轻触开关（switch）型号下移 40 后要伸进行间空隙，行高多留 16 兜住
 FLOAT_W = 400                 # 放在左下角（标题栏左侧）的区块宽度
 # ---- 网名/stub 长度模型 -------------------------------------------------
 # 蓝色网名的文字宽度（原理图字号 8：ASCII 约 0.56em/字符）；网名挂在 stub 中点，
@@ -260,13 +261,17 @@ def _place_block(rows: list[list[tuple]], box: tuple[int, int, int, int]) -> lis
 
 
 def _side_label_pad(ndots: int, category: str = "", right_pins: bool = True,
-                    designator: str | None = None) -> tuple[int, int]:
+                    designator: str | None = None, left_only: bool = False) -> tuple[int, int]:
     """器件左右两侧的额外留白。
 
     占位半宽已统一加 STUB_LEN（stub + 画在其上方的网名）；个别器件
     （STUB_OVERRIDES）需要更长的 stub 时，把加长部分作为额外留白。
+    单列引脚全在器件一侧（J2/J3 排针整列在左）时，stub 只往那一侧伸，
+    加长部分只加在该侧，否则两根排针挤不进一行、区块被撑高。
     """
     extra = max(0, stub_len_for(designator) - STUB_LEN)
+    if left_only:
+        return (extra, 0)
     return (extra, extra)
 
 
@@ -274,6 +279,7 @@ def block_layout(
     design: BoardDesign, half_sizes: dict[str, tuple[int, int]],
     ndots: dict[str, int] | None = None,
     right_pins: dict[str, bool] | None = None,
+    left_only: dict[str, bool] | None = None,
 ) -> tuple[list[dict[str, Any]], list[tuple[str, int, int, int, int]]]:
     """按功能分块排版。
 
@@ -292,10 +298,13 @@ def block_layout(
             hw, hh = half_sizes[d]
             if "header" == design.components[d].category:
                 hh += HEADER_EXTRA_H
+            elif "switch" == design.components[d].category:
+                hh += SWITCH_EXTRA_H
             sz.append((hw, hh))
         rots = [design.components[d].category in VERTICAL_CATEGORIES for d in members]
         ex = [_side_label_pad((ndots or {}).get(d, 0), design.components[d].category,
-                              right_pins.get(d, True), d) for d in members]
+                              right_pins.get(d, True), d,
+                              (left_only or {}).get(d, False)) for d in members]
         return members, sz, rots, ex
 
     assigned: dict[str, int] = {}
@@ -381,7 +390,11 @@ def auto_layout(half_sizes: list[tuple[int, int]]) -> list[tuple[int, int]]:
 
 # ---------------------------------------------------------------------- 器件
 def _symbol_half_sizes(devs: dict[str, Any], design: BoardDesign) -> list[tuple[int, int]]:
-    """从库符号几何取每个器件的外接半宽/半高（引脚范围，无引脚则退回本体）。"""
+    """从库符号几何取每个器件的外接半宽/半高（引脚范围与本体取大者）。
+
+    只按引脚范围算会把"本体比引脚 span 大"的符号（实测 CH340E：本体 ±32、引脚 ±20）
+    的行高估小 12，器件上下伸出区块边框；所以与 bodyBBox 取 max。
+    """
     sizes: list[tuple[int, int]] = []
     for c in design.components.values():
         d = devs[c.lcsc_id]
@@ -391,6 +404,12 @@ def _symbol_half_sizes(devs: dict[str, Any], design: BoardDesign) -> list[tuple[
             ys = [p["y"] for p in pins]
             hw, hh = max(abs(min(xs)), abs(max(xs))), max(abs(min(ys)), abs(max(ys)))
         else:
+            hw = hh = 0
+        bb = d.get("bodyBBox") or {}
+        if bb:
+            hw = max(hw, abs(bb.get("minX", 0)), abs(bb.get("maxX", 0)))
+            hh = max(hh, abs(bb.get("minY", 0)), abs(bb.get("maxY", 0)))
+        if not pins and not bb:
             fb = d.get("fullBBox") or {}
             hw = max(abs(fb.get("minX", 0)), abs(fb.get("maxX", 0)))
             hh = max(abs(fb.get("minY", 0)), abs(fb.get("maxY", 0)))
@@ -435,6 +454,7 @@ return out;
     # （IC/连接器/按键/稳压/UART）。两脚横放的 F1/D1 用 LABEL_HALF_PAD 已留足。
     ndots: dict[str, int] = {}
     right_pins: dict[str, bool] = {}
+    left_only: dict[str, bool] = {}
     for c in design.components.values():
         d = devs[c.lcsc_id]
         ps = d.get("pins") or []
@@ -443,7 +463,14 @@ return out;
             ndots[c.designator] = len(ps)
             # 符号右侧是否有引脚（决定右边界是否需要留网名文字的位置）
             right_pins[c.designator] = any(p["x"] > 0 for p in ps)
-    coords, boxes = block_layout(design, half_sizes, ndots, right_pins)
+        # 单列引脚全在中心轴一侧：stub 只往该侧伸，加长留白也只加该侧（J2/J3 整列在左）
+        if ps and len(xs) == 1:
+            x0 = next(iter(xs))
+            if x0 < 0:
+                left_only[c.designator] = True
+            elif x0 > 0:
+                pass  # 整列在右：对称留白已够（当前无此形态）
+    coords, boxes = block_layout(design, half_sizes, ndots, right_pins, left_only)
     placed: list[dict[str, Any]] = []
     for c, pos in zip(design.components.values(), coords):
         x, y = pos["x"], pos["y"]
