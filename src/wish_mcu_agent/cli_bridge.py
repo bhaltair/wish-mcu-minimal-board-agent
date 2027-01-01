@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -56,6 +57,27 @@ def _run(args: list[str], timeout: int = 120_000) -> dict[str, Any]:
     return res
 
 
+def _fallback_detect() -> dict[str, Any]:
+    """官方 easyeda-cli skill 未安装时的兜底：从 PATH / 常见安装路径找 CLI。"""
+    candidates = ["lceda-pro", "easyeda-pro"]
+    for name in candidates:
+        found = shutil.which(name)
+        if found:
+            return {"executable": found, "edition": name, "version": None}
+    known = [
+        r"C:\Program Files\lceda-pro\lceda-pro.exe",
+        r"C:\Program Files\LCEDA Pro\lceda-pro.exe",
+        r"C:\Program Files (x86)\LCEDA Pro\lceda-pro.exe",
+        r"C:\Program Files\EasyEDA Pro\easyeda-pro.exe",
+        "/Applications/LCEDA Pro.app/Contents/MacOS/lceda-pro",
+        "/Applications/EasyEDA Pro.app/Contents/MacOS/easyeda-pro",
+    ]
+    for path in known:
+        if os.path.isfile(path):
+            return {"executable": path, "edition": "lceda-pro", "version": None}
+    raise RuntimeError("未检测到 EasyEDA Pro / JLCEDA Pro CLI；请安装客户端，或安装官方 easyeda-cli skill")
+
+
 def detect_client() -> dict[str, Any]:
     """运行官方检测脚本，返回选中的发行版信息（executable / version / installDir）。
 
@@ -71,27 +93,31 @@ def detect_client() -> dict[str, Any]:
     elif DETECTOR_SH.is_file():
         cmd = ["bash", str(DETECTOR_SH)]
     else:
-        return {"executable": "lceda-pro", "edition": "lceda-pro"}
-    proc = subprocess.run(cmd, capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", timeout=120)
-    out = proc.stdout or ""
-    start, end = out.find("{"), out.rfind("}")
-    if start < 0 or end <= start:
-        raise RuntimeError(f"官方检测器未返回 JSON: {out[:400]} {proc.stderr[:300]}")
-    data = json.loads(out[start:end + 1])
-    if not data.get("ok"):
-        raise RuntimeError("未检测到 EasyEDA Pro / JLCEDA Pro 桌面客户端")
-    selected = data.get("selected") or (data.get("installations") or [None])[0]
-    if not selected:
-        raise RuntimeError("检测器未返回可用安装项")
-    _BIN_CACHE = {
-        "executable": selected.get("executable"),
-        "edition": selected.get("distribution"),
-        "installDir": selected.get("installDir"),
-        "version": selected.get("version"),
-        "cliCapable": selected.get("cliCapable"),
-    }
-    return _BIN_CACHE
+        return _fallback_detect()
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=120)
+        out = proc.stdout or ""
+        start, end = out.find("{"), out.rfind("}")
+        if start < 0 or end <= start:
+            raise RuntimeError(f"官方检测器未返回 JSON: {out[:400]} {proc.stderr[:300]}")
+        data = json.loads(out[start:end + 1])
+        if not data.get("ok"):
+            raise RuntimeError("未检测到 EasyEDA Pro / JLCEDA Pro 桌面客户端")
+        selected = data.get("selected") or (data.get("installations") or [None])[0]
+        if not selected:
+            raise RuntimeError("检测器未返回可用安装项")
+        _BIN_CACHE = {
+            "executable": selected.get("executable"),
+            "edition": selected.get("distribution"),
+            "installDir": selected.get("installDir"),
+            "version": selected.get("version"),
+            "cliCapable": selected.get("cliCapable"),
+        }
+        return _BIN_CACHE
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+        _BIN_CACHE = _fallback_detect()
+        return _BIN_CACHE
 
 
 def cli_bin() -> str:

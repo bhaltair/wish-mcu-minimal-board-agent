@@ -1,0 +1,1103 @@
+{
+ "C8734": {
+  "name": "STM32F103C8T6",
+  "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+  "pins": [
+   {
+    "x": -85,
+    "y": 115,
+    "n": "1",
+    "side": "left",
+    "len": 10
+   },
+   {
+    "x": -85,
+    "y": 105,
+    "n": "2",
+    "side": "left",
+    "len": 10
+   },
+   {
+    "x": -85,
+    "y": 95,
+    "n": "3",
+    "side": "left",
+    "len": 10
+   },
+   {
+    "x": -85,
+    "y": 85,
+    "n": "4",
+    "side": "left",
+    "len": 10
+   },
+   {
+    "x": -85,
+    "y": 75,
+    "n": "5",
+    "side": "left",
+    "len": 10
+   },
+   {
+    "x": -85,
+    "y": 65,
+    "n": "6",
+    "side": "left",
+    "len": 10
+   },
+   {
+    "x": -85,
+    "y": 55,
+    "n": "7",
+    "side": "left",
+    "len": 10
+   },
+   {
+    "x": -85,
+    "y": 45,
+    "n": "8",
+    "side": "left",
+    "len": 10
+   },
+   {
+    "x": -85,
+    "y": 35,
+    "n": "9",
+    "side": "left",
+    "len": 10
+   },
+   {
+    "x": -85,
+    "y": 25,
+    "n": "10",
+    "side": "left",
+    "len": 10
+   },
+   {
+    "x": -85,
+    "y": 15,
+    "n": "11",
+    "side": "left",
+    "len": 10
+   },
+   {
+    "x": -85,
+    "y": 5,
+    "n": "12",
+    "side": "left",
+    "len": 10
+   },
+   {
+    "x": -85,
+    "y": -5,
+    "n": "13",
+    "side": "left",
+    "len": 10
+   },
+   {
+    "x": -85,
+    "y": -15,
+    "n": "14",
+    "side": "left",
+    "len": 10
+   },
+   {
+    "x": -85,
+    "y": -25,
+    "n": "15",
+    "side": "left",
+    "len": 10
+   },
+   {
+    "x": -85,
+    "y": -35,
+    "n": "16",
+    "side": "left",
+    "len": 10
+   },
+   {
+    "x": -85,
+    "y": -45,
+    "n": "17",
+    "side": "left",
+    "len": 10
+   },
+   {
+    "x": -85,
+    "y": -55,
+    "n": "18",
+    "side": "left",
+    "len": 10
+   },
+   {
+    "x": -85,
+    "y": -65,
+    "n": "19",
+    "side": "left",
+    "len": 10
+   },
+   {
+    "x": -85,
+    "y": -75,
+    "n": "20",
+    "side": "left",
+    "len": 10
+   },
+   {
+    "x": -85,
+    "y": -85,
+    "n": "21",
+    "side": "left",
+    "len": 10
+   },
+   {
+    "x": -85,
+    "y": -95,
+    "n": "22",
+    "side": "left",
+    "len": 10
+   },
+   {
+    "x": -85,
+    "y": -105,
+    "n": "23",
+    "side": "left",
+    "len": 10
+   },
+   {
+    "x": -85,
+    "y": -115,
+    "n": "24",
+    "side": "left",
+    "len": 10
+   },
+   {
+    "x": 85,
+    "y": -115,
+    "n": "25",
+    "side": "right",
+    "len": 10
+   },
+   {
+    "x": 85,
+    "y": -105,
+    "n": "26",
+    "side": "right",
+    "len": 10
+   },
+   {
+    "x": 85,
+    "y": -95,
+    "n": "27",
+    "side": "right",
+    "len": 10
+   },
+   {
+    "x": 85,
+    "y": -85,
+    "n": "28",
+    "side": "right",
+    "len": 10
+   },
+   {
+    "x": 85,
+    "y": -75,
+    "n": "29",
+    "side": "right",
+    "len": 10
+   },
+   {
+    "x": 85,
+    "y": -65,
+    "n": "30",
+    "side": "right",
+    "len": 10
+   },
+   {
+    "x": 85,
+    "y": -55,
+    "n": "31",
+    "side": "right",
+    "len": 10
+   },
+   {
+    "x": 85,
+    "y": -45,
+    "n": "32",
+    "side": "right",
+    "len": 10
+   },
+   {
+    "x": 85,
+    "y": -35,
+    "n": "33",
+    "side": "right",
+    "len": 10
+   },
+   {
+    "x": 85,
+    "y": -25,
+    "n": "34",
+    "side": "right",
+    "len": 10
+   },
+   {
+    "x": 85,
+    "y": -15,
+    "n": "35",
+    "side": "right",
+    "len": 10
+   },
+   {
+    "x": 85,
+    "y": -5,
+    "n": "36",
+    "side": "right",
+    "len": 10
+   },
+   {
+    "x": 85,
+    "y": 5,
+    "n": "37",
+    "side": "right",
+    "len": 10
+   },
+   {
+    "x": 85,
+    "y": 15,
+    "n": "38",
+    "side": "right",
+    "len": 10
+   },
+   {
+    "x": 85,
+    "y": 25,
+    "n": "39",
+    "side": "right",
+    "len": 10
+   },
+   {
+    "x": 85,
+    "y": 35,
+    "n": "40",
+    "side": "right",
+    "len": 10
+   },
+   {
+    "x": 85,
+    "y": 45,
+    "n": "41",
+    "side": "right",
+    "len": 10
+   },
+   {
+    "x": 85,
+    "y": 55,
+    "n": "42",
+    "side": "right",
+    "len": 10
+   },
+   {
+    "x": 85,
+    "y": 65,
+    "n": "43",
+    "side": "right",
+    "len": 10
+   },
+   {
+    "x": 85,
+    "y": 75,
+    "n": "44",
+    "side": "right",
+    "len": 10
+   },
+   {
+    "x": 85,
+    "y": 85,
+    "n": "45",
+    "side": "right",
+    "len": 10
+   },
+   {
+    "x": 85,
+    "y": 95,
+    "n": "46",
+    "side": "right",
+    "len": 10
+   },
+   {
+    "x": 85,
+    "y": 105,
+    "n": "47",
+    "side": "right",
+    "len": 10
+   },
+   {
+    "x": 85,
+    "y": 115,
+    "n": "48",
+    "side": "right",
+    "len": 10
+   }
+  ],
+  "fullBBox": {
+   "minX": -85,
+   "minY": -125,
+   "maxX": 85,
+   "maxY": 125
+  },
+  "bodyBBox": {
+   "minX": -75,
+   "minY": -125,
+   "maxX": 75,
+   "maxY": 125
+  }
+ },
+ "C165948": {
+  "name": "TYPE-C-31-M-12",
+  "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+  "pins": [
+   {
+    "x": -35,
+    "y": 55,
+    "n": "A1B12",
+    "side": "left",
+    "len": 10
+   },
+   {
+    "x": -35,
+    "y": 45,
+    "n": "A4B9",
+    "side": "left",
+    "len": 10
+   },
+   {
+    "x": -35,
+    "y": 35,
+    "n": "B8",
+    "side": "left",
+    "len": 10
+   },
+   {
+    "x": -35,
+    "y": 25,
+    "n": "A5",
+    "side": "left",
+    "len": 10
+   },
+   {
+    "x": -35,
+    "y": 15,
+    "n": "B7",
+    "side": "left",
+    "len": 10
+   },
+   {
+    "x": -35,
+    "y": 5,
+    "n": "A6",
+    "side": "left",
+    "len": 10
+   },
+   {
+    "x": -35,
+    "y": -5,
+    "n": "A7",
+    "side": "left",
+    "len": 10
+   },
+   {
+    "x": -35,
+    "y": -15,
+    "n": "B6",
+    "side": "left",
+    "len": 10
+   },
+   {
+    "x": -35,
+    "y": -25,
+    "n": "A8",
+    "side": "left",
+    "len": 10
+   },
+   {
+    "x": -35,
+    "y": -35,
+    "n": "B5",
+    "side": "left",
+    "len": 10
+   },
+   {
+    "x": -35,
+    "y": -45,
+    "n": "B4A9",
+    "side": "left",
+    "len": 10
+   },
+   {
+    "x": -35,
+    "y": -55,
+    "n": "B1A12",
+    "side": "left",
+    "len": 10
+   },
+   {
+    "x": 35,
+    "y": -25,
+    "n": "4",
+    "side": "right",
+    "len": 10
+   },
+   {
+    "x": 35,
+    "y": -35,
+    "n": "3",
+    "side": "right",
+    "len": 10
+   },
+   {
+    "x": 35,
+    "y": -45,
+    "n": "2",
+    "side": "right",
+    "len": 10
+   },
+   {
+    "x": 35,
+    "y": -55,
+    "n": "1",
+    "side": "right",
+    "len": 10
+   }
+  ],
+  "fullBBox": {
+   "minX": -35,
+   "minY": -65,
+   "maxX": 35,
+   "maxY": 65
+  },
+  "bodyBBox": {
+   "minX": -25,
+   "minY": -65,
+   "maxX": 25,
+   "maxY": 65
+  }
+ },
+ "C311985": {
+  "name": "SCF500mA",
+  "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+  "pins": [
+   {
+    "x": 20,
+    "y": 0,
+    "n": "2",
+    "side": "right",
+    "len": 10
+   },
+   {
+    "x": -20,
+    "y": 0,
+    "n": "1",
+    "side": "left",
+    "len": 10
+   }
+  ],
+  "fullBBox": {
+   "minX": -20,
+   "minY": -4,
+   "maxX": 20,
+   "maxY": 4
+  },
+  "bodyBBox": {
+   "minX": -10.5,
+   "minY": -4,
+   "maxX": 10.5,
+   "maxY": 4
+  }
+ },
+ "C1976994": {
+  "name": "VTVS5V0ASMF-M3-08",
+  "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+  "pins": [
+   {
+    "x": 20,
+    "y": 0,
+    "n": "2",
+    "side": "right",
+    "len": 10
+   },
+   {
+    "x": -20,
+    "y": 0,
+    "n": "1",
+    "side": "left",
+    "len": 10
+   }
+  ],
+  "fullBBox": {
+   "minX": -20,
+   "minY": -7.5,
+   "maxX": 20,
+   "maxY": 7.5
+  },
+  "bodyBBox": {
+   "minX": -10.5,
+   "minY": -7.5,
+   "maxX": 10.5,
+   "maxY": 7.5
+  }
+ },
+ "C82942": {
+  "name": "ME6211C33M5G-N",
+  "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+  "pins": [
+   {
+    "x": -50,
+    "y": 10,
+    "n": "1",
+    "side": "left",
+    "len": 10
+   },
+   {
+    "x": -50,
+    "y": 0,
+    "n": "2",
+    "side": "left",
+    "len": 10
+   },
+   {
+    "x": -50,
+    "y": -10,
+    "n": "3",
+    "side": "left",
+    "len": 10
+   },
+   {
+    "x": 50,
+    "y": -10,
+    "n": "4",
+    "side": "right",
+    "len": 10
+   },
+   {
+    "x": 50,
+    "y": 10,
+    "n": "5",
+    "side": "right",
+    "len": 10
+   }
+  ],
+  "fullBBox": {
+   "minX": -50,
+   "minY": -22,
+   "maxX": 50,
+   "maxY": 22
+  },
+  "bodyBBox": {
+   "minX": -40,
+   "minY": -22,
+   "maxX": 40,
+   "maxY": 22
+  }
+ },
+ "C99652": {
+  "name": "CH340E",
+  "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+  "pins": [
+   {
+    "x": -50,
+    "y": 20,
+    "n": "1",
+    "side": "left",
+    "len": 10
+   },
+   {
+    "x": -50,
+    "y": 10,
+    "n": "2",
+    "side": "left",
+    "len": 10
+   },
+   {
+    "x": -50,
+    "y": 0,
+    "n": "3",
+    "side": "left",
+    "len": 10
+   },
+   {
+    "x": -50,
+    "y": -10,
+    "n": "4",
+    "side": "left",
+    "len": 10
+   },
+   {
+    "x": -50,
+    "y": -20,
+    "n": "5",
+    "side": "left",
+    "len": 10
+   },
+   {
+    "x": 50,
+    "y": -20,
+    "n": "6",
+    "side": "right",
+    "len": 10
+   },
+   {
+    "x": 50,
+    "y": -10,
+    "n": "7",
+    "side": "right",
+    "len": 10
+   },
+   {
+    "x": 50,
+    "y": 0,
+    "n": "8",
+    "side": "right",
+    "len": 10
+   },
+   {
+    "x": 50,
+    "y": 10,
+    "n": "9",
+    "side": "right",
+    "len": 10
+   },
+   {
+    "x": 50,
+    "y": 20,
+    "n": "10",
+    "side": "right",
+    "len": 10
+   }
+  ],
+  "fullBBox": {
+   "minX": -50,
+   "minY": -32,
+   "maxX": 50,
+   "maxY": 32
+  },
+  "bodyBBox": {
+   "minX": -40,
+   "minY": -32,
+   "maxX": 40,
+   "maxY": 32
+  }
+ },
+ "C6346160": {
+  "name": "NX3225GD-8MHZ-EXS00A-CG04874",
+  "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+  "pins": [
+   {
+    "x": 20,
+    "y": 0,
+    "n": "2",
+    "side": "right",
+    "len": 10
+   },
+   {
+    "x": -20,
+    "y": 0,
+    "n": "1",
+    "side": "left",
+    "len": 10
+   }
+  ],
+  "fullBBox": {
+   "minX": -20,
+   "minY": -7.5,
+   "maxX": 20,
+   "maxY": 7.5
+  },
+  "bodyBBox": {
+   "minX": -10.5,
+   "minY": -7.5,
+   "maxX": 10.5,
+   "maxY": 7.5
+  }
+ },
+ "C280830": {
+  "name": "NX3215SA-32.768kHz-EXS00A-MU00202",
+  "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+  "pins": [
+   {
+    "x": 20,
+    "y": 0,
+    "n": "2",
+    "side": "right",
+    "len": 10
+   },
+   {
+    "x": -20,
+    "y": 0,
+    "n": "1",
+    "side": "left",
+    "len": 10
+   }
+  ],
+  "fullBBox": {
+   "minX": -20,
+   "minY": -7.5,
+   "maxX": 20,
+   "maxY": 7.5
+  },
+  "bodyBBox": {
+   "minX": -10.5,
+   "minY": -7.5,
+   "maxX": 10.5,
+   "maxY": 7.5
+  }
+ },
+ "C307331": {
+  "name": "CL05B104KB54PNC",
+  "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+  "pins": [
+   {
+    "x": -20,
+    "y": 0,
+    "n": "1",
+    "side": "left",
+    "len": 10
+   },
+   {
+    "x": 20,
+    "y": 0,
+    "n": "2",
+    "side": "right",
+    "len": 10
+   }
+  ],
+  "fullBBox": {
+   "minX": -20,
+   "minY": -8.5,
+   "maxX": 20,
+   "maxY": 8.5
+  },
+  "bodyBBox": {
+   "minX": -10.5,
+   "minY": -8.5,
+   "maxX": 10.5,
+   "maxY": 8.5
+  }
+ },
+ "C52923": {
+  "name": "CL05A105KA5NQNC",
+  "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+  "pins": [
+   {
+    "x": -20,
+    "y": 0,
+    "n": "1",
+    "side": "left",
+    "len": 10
+   },
+   {
+    "x": 20,
+    "y": 0,
+    "n": "2",
+    "side": "right",
+    "len": 10
+   }
+  ],
+  "fullBBox": {
+   "minX": -20,
+   "minY": -8.5,
+   "maxX": 20,
+   "maxY": 8.5
+  },
+  "bodyBBox": {
+   "minX": -10.5,
+   "minY": -8.5,
+   "maxX": 10.5,
+   "maxY": 8.5
+  }
+ },
+ "C15850": {
+  "name": "CL21A106KAYNNNE_C15850",
+  "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+  "pins": [
+   {
+    "x": 20,
+    "y": 0,
+    "n": "2",
+    "side": "right",
+    "len": 10
+   },
+   {
+    "x": -20,
+    "y": 0,
+    "n": "1",
+    "side": "left",
+    "len": 10
+   }
+  ],
+  "fullBBox": {
+   "minX": -20,
+   "minY": -8.5,
+   "maxX": 20,
+   "maxY": 8.5
+  },
+  "bodyBBox": {
+   "minX": -10.5,
+   "minY": -8.5,
+   "maxX": 10.5,
+   "maxY": 8.5
+  }
+ },
+ "C32949": {
+  "name": "CL05C100JB5NNNC",
+  "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+  "pins": [
+   {
+    "x": -20,
+    "y": 0,
+    "n": "1",
+    "side": "left",
+    "len": 10
+   },
+   {
+    "x": 20,
+    "y": 0,
+    "n": "2",
+    "side": "right",
+    "len": 10
+   }
+  ],
+  "fullBBox": {
+   "minX": -20,
+   "minY": -8.5,
+   "maxX": 20,
+   "maxY": 8.5
+  },
+  "bodyBBox": {
+   "minX": -10.5,
+   "minY": -8.5,
+   "maxX": 10.5,
+   "maxY": 8.5
+  }
+ },
+ "C25744": {
+  "name": "0402WGF1002TCE",
+  "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+  "pins": [
+   {
+    "x": 20,
+    "y": 0,
+    "n": "2",
+    "side": "right",
+    "len": 10
+   },
+   {
+    "x": -20,
+    "y": 0,
+    "n": "1",
+    "side": "left",
+    "len": 10
+   }
+  ],
+  "fullBBox": {
+   "minX": -20,
+   "minY": -4,
+   "maxX": 20,
+   "maxY": 4
+  },
+  "bodyBBox": {
+   "minX": -10,
+   "minY": -4,
+   "maxX": 10,
+   "maxY": 4
+  }
+ },
+ "C25905": {
+  "name": "0402WGF5101TCE",
+  "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+  "pins": [
+   {
+    "x": 20,
+    "y": 0,
+    "n": "2",
+    "side": "right",
+    "len": 10
+   },
+   {
+    "x": -20,
+    "y": 0,
+    "n": "1",
+    "side": "left",
+    "len": 10
+   }
+  ],
+  "fullBBox": {
+   "minX": -20,
+   "minY": -4,
+   "maxX": 20,
+   "maxY": 4
+  },
+  "bodyBBox": {
+   "minX": -10,
+   "minY": -4,
+   "maxX": 10,
+   "maxY": 4
+  }
+ },
+ "C11702": {
+  "name": "0402WGF1001TCE",
+  "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+  "pins": [
+   {
+    "x": 20,
+    "y": 0,
+    "n": "2",
+    "side": "right",
+    "len": 10
+   },
+   {
+    "x": -20,
+    "y": 0,
+    "n": "1",
+    "side": "left",
+    "len": 10
+   }
+  ],
+  "fullBBox": {
+   "minX": -20,
+   "minY": -4,
+   "maxX": 20,
+   "maxY": 4
+  },
+  "bodyBBox": {
+   "minX": -10,
+   "minY": -4,
+   "maxX": 10,
+   "maxY": 4
+  }
+ },
+ "C2286": {
+  "name": "KT-0603R",
+  "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+  "pins": [
+   {
+    "x": -20,
+    "y": 0,
+    "n": "2",
+    "side": "left",
+    "len": 15
+   },
+   {
+    "x": 20,
+    "y": 0,
+    "n": "1",
+    "side": "right",
+    "len": 15
+   }
+  ],
+  "fullBBox": {
+   "minX": -20,
+   "minY": -8,
+   "maxX": 20,
+   "maxY": 17
+  },
+  "bodyBBox": {
+   "minX": -15,
+   "minY": -8,
+   "maxX": 5,
+   "maxY": 17
+  }
+ },
+ "C318884": {
+  "name": "TS-1187A-B-A-B",
+  "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+  "pins": [
+   {
+    "x": 20,
+    "y": 10,
+    "n": "2",
+    "side": "right",
+    "len": 10
+   },
+   {
+    "x": -20,
+    "y": 10,
+    "n": "1",
+    "side": "left",
+    "len": 10
+   },
+   {
+    "x": 20,
+    "y": -20,
+    "n": "4",
+    "side": "right",
+    "len": 10
+   },
+   {
+    "x": -20,
+    "y": -20,
+    "n": "3",
+    "side": "left",
+    "len": 10
+   }
+  ],
+  "fullBBox": {
+   "minX": -20,
+   "minY": -20,
+   "maxX": 20,
+   "maxY": 20.5
+  },
+  "bodyBBox": {
+   "minX": -10.5,
+   "minY": -10.5,
+   "maxX": 10.5,
+   "maxY": 20.5
+  }
+ },
+ "C2691448": {
+  "name": "PZ254V-11-04P",
+  "libraryUuid": "0819f05c4eef4c71ace90d822a990e87",
+  "pins": [
+   {
+    "x": -20,
+    "y": 15,
+    "n": "1",
+    "side": "left",
+    "len": 10
+   },
+   {
+    "x": -20,
+    "y": 5,
+    "n": "2",
+    "side": "left",
+    "len": 10
+   },
+   {
+    "x": -20,
+    "y": -5,
+    "n": "3",
+    "side": "left",
+    "len": 10
+   },
+   {
+    "x": -20,
+    "y": -15,
+    "n": "4",
+    "side": "left",
+    "len": 10
+   }
+  ],
+  "fullBBox": {
+   "minX": -20,
+   "minY": -25,
+   "maxX": 10,
+   "maxY": 25
+  },
+  "bodyBBox": {
+   "minX": -10,
+   "minY": -25,
+   "maxX": 10,
+   "maxY": 25
+  }
+ }
+}

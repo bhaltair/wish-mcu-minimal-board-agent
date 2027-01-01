@@ -4,7 +4,7 @@
 
 用自然语言描述一块 MCU 最小系统板的需求，Agent 在明确的白名单、工艺和检查规则下，生成可编辑的嘉立创 EDA `.eprj3` 工程，并输出 BOM、检查记录和交付报告。
 
-> 当前状态：设计稿生成（BoardDesign）、规则检查、Web 原理图已可用；写入嘉立创 EDA 工程（EDA 后端）与 PCB 尚未完成。
+> 当前状态：**以 Skill 交付**（见根目录 `SKILL.md`）。许愿 → 规则门禁 → 官方 CLI 写 `.eprj3` 工程 → ReAct 自纠正 → 原生 DRC 全链路已跑通；PCB 与生产文件尚未实现。
 
 ## 1. 项目解决什么问题
 
@@ -67,7 +67,10 @@
 - **需求解析 → 设计稿（BoardDesign）→ 规则检查 → Markdown 报告** 全链路可跑（`python -m wish_mcu_agent`）
 - **Web 原理图**：`--html` 输出自包含 HTML（内联 SVG），6 个功能区块、30 器件、20 网络，悬停网络标签可高亮
 - **design.json**：`--design-json` 输出中间产物（器件 + 网络表），作为渲染与后续写工程的唯一事实来源
-- 单元测试 6/6 通过（`PYTHONPATH=src python tests/test_agent.py`）
+- **Skill 交付**：根目录 `SKILL.md` 供 Agent 安装后直接许愿生成工程；自带 `templates/blank-e2e.zip`（干净 A4 图框 + 18 个白名单器件库文档）与 `resources/devs.json`（补齐本地库缺失的 4 个 LCSC 编号）
+- **一键生成 `.eprj3`**：`python -m wish_mcu_agent "<需求>" --eprj3 <输出目录>`，经官方 `easyeda-cli` skill 检测器与 `--mode offline` 会话驱动
+- **ReAct 自纠正**：`svg_check` 五类图面检测 → 按违规类型调布局参数 → 清页重写，trace 落盘 `reports/delivery.json`
+- 单元测试 10/10 通过（`python tests/test_agent.py`）
 - 参考 openLuat/airhardware 的做法：中间层 + 门禁 + 回读比对（见下“技术方案”）
 
 ## 6. 技术方案
@@ -203,11 +206,22 @@ PYTHONPATH=src python -m wish_mcu_agent \
 PYTHONPATH=src python tests/test_agent.py
 ```
 
-当前 7 个测试：正常需求、异常需求、40 MHz 晶振拦截、板框尺寸、基础/扩展库统计、Web 原理图完整性（器件齐全、标签数一致、无重叠）、库符号引脚字号归一化（CH340E 式字号/序号位置修正）。
+当前 10 个测试：覆盖正常/异常需求、40 MHz 晶振拦截、板框尺寸、器件库统计、Web 原理图完整性、库符号字号归一化、布局参数覆盖、SVG 五类检测、ReAct 参数规划与字号归一化落盘。
 
-README 在功能实现后会补充真实安装步骤、运行命令和各案例预期结果。
+### 以 Skill 方式安装并一键生成原理图（推荐）
 
-### 写入嘉立创 EDA 工程并回读校验（v10）
+把本仓库作为 Skill 安装给 Agent（WorkBuddy 等），Agent 读根目录 `SKILL.md` 后即可替用户生成。手动执行等价命令：
+
+```bash
+cd <skill-dir>
+PYTHONPATH=src python -m wish_mcu_agent \
+  "生成一块 STM32F103C8T6 最小系统板，USB-C 5V 供电，双层板，板框 60x40mm，四角 M3 安装孔，需要 SWD 和串口" \
+  --eprj3 out/board --react 2
+```
+
+输出 `out/board/board.eprj3`、`out/board/reports/delivery.json`（ReAct trace + 原生 DRC）与各轮 SVG。检测客户端优先走官方 `easyeda-cli` skill，未安装时自动降级为 PATH 探测；本地工程固定 `--mode offline`。
+
+### 写入嘉立创 EDA 工程并回读校验（v10 历史记录）
 
 ```bash
 PYTHONPATH=src python -m wish_mcu_agent.eda_writer \

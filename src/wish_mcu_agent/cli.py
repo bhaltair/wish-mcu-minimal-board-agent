@@ -20,6 +20,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--show-design", action="store_true", help="打印器件与网络表")
     p.add_argument("--html", metavar="FILE", help="输出 Web 原理图 HTML（自包含，内联 SVG）")
     p.add_argument("--design-json", metavar="FILE", help="输出 design.json（器件 + 网络表，作为中间产物）")
+    p.add_argument("--eprj3", metavar="DIR", help="直接生成嘉立创 EDA .eprj3 工程到指定目录（需客户端）")
+    p.add_argument("--react", type=int, default=2, help="配合 --eprj3 的自纠正最大轮数")
+    p.add_argument("--devs-cache", metavar="FILE", help="配合 --eprj3 的符号几何缓存路径")
     return p
 
 
@@ -30,6 +33,15 @@ def main(argv: list[str] | None = None) -> int:
         print("请提供需求文本，例如：")
         print('  python -m wish_mcu_agent "生成一块 STM32F103C8T6 最小系统板，USB-C 5V 供电，双层板，60x40mm，四角 M3，SWD 和串口"')
         return 2
+
+    if args.eprj3:
+        from .delivery import generate
+
+        out = generate(text, args.eprj3, react_rounds=args.react,
+                       devs_cache=args.devs_cache)
+        if args.json:
+            print(json.dumps(out, ensure_ascii=False, indent=2))
+        return 0 if out["react"]["ok"] else 1
 
     agent = WishAgent()
     result = agent.run(text)
