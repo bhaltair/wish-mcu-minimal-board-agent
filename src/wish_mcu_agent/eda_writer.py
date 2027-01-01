@@ -27,40 +27,10 @@ from .models import BoardDesign
 
 
 def run_lceda(code: str, session: str, timeout: int = 120_000) -> dict[str, Any]:
-    """调用 lceda-pro invoke，返回解析后的 JSON。"""
-    # 代码超过 ~12000 字符走 --code-file，避开 Windows 命令行长度上限（~32KB）
-    if len(code) > 12000:
-        import os
-        import tempfile
+    """调用官方 easyeda-cli 桥接执行 invoke，返回解析后的 JSON envelope。"""
+    from . import cli_bridge
 
-        fd, path = tempfile.mkstemp(suffix=".js", text=True)
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
-                f.write(code)
-            cmd = ["lceda-pro", "invoke", "--session", session, "--code-file", path, "--timeout", str(timeout)]
-            proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
-        finally:
-            try:
-                os.unlink(path)
-            except OSError:
-                pass
-    else:
-        proc = subprocess.run(
-            ["lceda-pro", "invoke", "--session", session, "--code", code, "--timeout", str(timeout)],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-        )
-    text = (proc.stdout or "").strip()
-    last = None
-    for line in text.splitlines():
-        line = line.strip()
-        if line.startswith("{") and line.endswith("}"):
-            last = line
-    if last is None:
-        raise RuntimeError(f"lceda-pro invoke 未返回 JSON: {text[:500]} {proc.stderr[:300]}")
-    return json.loads(last)
+    return cli_bridge.invoke(code, session, timeout=timeout)
 
 
 # ---------------------------------------------------------------------- 布局

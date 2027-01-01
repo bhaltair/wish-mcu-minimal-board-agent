@@ -184,7 +184,7 @@ def refine(
     trace: dict[str, Any] = {"max_rounds": max_rounds, "rounds": [], "ok": False}
 
     for rnd in range(max_rounds + 1):
-        entry: dict[str, Any] = {"round": rnd, "params": {k: W.P(k) for k in sorted(W.LAYOUT) or ["defaults"]}}
+        entry: dict[str, Any] = {"round": rnd, "params": {k: W.P(k) for k in sorted(W._TUNABLE)}}
         try:
             if rnd > 0:
                 activate_page(session, page_uuid, project_id, tab)
@@ -230,5 +230,5 @@ def refine(
         trace["rounds"].append(entry)
         W.set_layout_params(**fixes)
 
-    trace["final_params"] = {k: W.P(k) for k in sorted(W.LAYOUT) or ["defaults"]}
+    trace["final_params"] = {k: W.P(k) for k in sorted(W._TUNABLE)}
     return trace
