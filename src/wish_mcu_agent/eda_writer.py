@@ -69,12 +69,13 @@ def run_lceda(code: str, session: str, timeout: int = 120_000) -> dict[str, Any]
 SHEET_W, SHEET_H = 1170, 825
 MARGIN = 40        # 器件外接框离图纸边的最小距离
 GRID = 5           # 原理图网格 5（10mil × 5）；坐标不落网格会报 NETOBJECTONGRID
-STUB_LEN = 50      # 引脚外伸短线长度：蓝色网名画在 stub 上方，stub 要盖住最长网名（9 字符约 56）
-GAP_X = 5          # 同行器件间距（器件外接宽已含两侧 stub，值只作视觉留白；留 5 让长网名的行仍能排满一行）
-ROW_GAP = 16       # 行间距
-BLOCK_GAP = 16     # 两个功能区之间的间距
-BLOCK_PAD = 12     # 区块边框到器件的内边距
-BLOCK_TITLE_H = 20  # 区块标题行高（标题文字画在边框内顶部）
+STUB_LEN = 35      # stub 基础长度；实际按 compute_stub_lengths 逐器件加长（按真实字宽算）
+GAP_X = 20         # 同行相邻器件的间距 = 两侧 stub 尖端之间的净空（>=20 才不会被看成连成一条线）
+ROW_GAP = 8        # 行间距
+BLOCK_GAP = 8      # 两个功能区之间的间距（列间也是它）
+BLOCK_PAD = 8      # 区块边框到器件的内边距
+BLOCK_TITLE_H = 32  # 区块标题带高度：标题文字 + 首行器件伸出本体的位号（U1/U3 位号在本体上方 ~23）
+BLOCK_TITLE_DY = 13  # 区块标题文字基线距区块上沿的距离（字顶留 ~3 净空，不贴框线）
 MIN_HALF_H = 18    # 小器件（容阻）半高下限：给位号/网名留位置
 MAX_ROW_H = 240    # 单行最高 240（U1 外接高 230），超过就换行
 VERTICAL_ROTATION = 90  # （可选）两脚器件竖放时的旋转角；当前全部横放，保留给特殊场景
@@ -88,14 +89,41 @@ FLOAT_W = 400                 # 放在左下角（标题栏左侧）的区块宽
 # 蓝色网名的文字宽度（原理图字号 8：ASCII 约 0.56em/字符）；网名挂在 stub 中点，
 # 左侧引脚的网名从 stub 中点向右生长，会越过 stub 压到引脚号/本体——所以
 # 每个器件按“它这一侧最长网名 + 引脚号占位 + 本体边缘”算所需 stub 长度。
-LABEL_CHAR_W = 4.48            # 单个字符宽度（fs=8 时实测 0.56*8）
-STUB_NUM_GAP = 7.0             # 网名末端离引脚号的最小间隙（≥ 一个字符宽，放大看也不贴）
+LABEL_CHAR_W = 4.48            # 粗略字符宽度（fs=8 的 0.56em），仅作兜底/无法查表时使用
+STUB_NUM_GAP = 5.0             # 网名末端离引脚号的最小间隙
+# Arial/Helvetica 字宽表（AFM advance / 1000 em）：大写字母和数字实际比 0.56em 宽（如 O=0.778em），
+# 用 0.56 恒宽会低估网名宽度 → 网名末端越过预留位置压到引脚号上。
+_ARIAL_W = {
+    " ": 278, "!": 278, '"': 355, "#": 556, "$": 556, "%": 889, "&": 667, "'": 191,
+    "(": 333, ")": 333, "*": 389, "+": 584, ",": 278, "-": 333, ".": 278, "/": 278,
+    "0": 556, "1": 556, "2": 556, "3": 556, "4": 556, "5": 556, "6": 556, "7": 556, "8": 556, "9": 556,
+    ":": 278, ";": 278, "<": 584, "=": 584, ">": 584, "?": 556, "@": 1015,
+    "A": 667, "B": 667, "C": 722, "D": 722, "E": 667, "F": 611, "G": 778, "H": 722, "I": 278,
+    "J": 500, "K": 667, "L": 556, "M": 833, "N": 722, "O": 778, "P": 667, "Q": 778, "R": 722,
+    "S": 667, "T": 611, "U": 722, "V": 667, "W": 944, "X": 667, "Y": 667, "Z": 611,
+    "[": 278, "\\": 278, "]": 278, "^": 469, "_": 556, "`": 333,
+    "a": 556, "b": 556, "c": 500, "d": 556, "e": 556, "f": 278, "g": 556, "h": 556, "i": 222,
+    "j": 222, "k": 500, "l": 222, "m": 833, "n": 556, "o": 556, "p": 556, "q": 556, "r": 333,
+    "s": 500, "t": 278, "u": 556, "v": 500, "w": 722, "x": 500, "y": 500, "z": 500,
+    "{": 334, "|": 260, "}": 334, "~": 584,
+}
+
+
+def text_width(s: str, fs: float = 8.0) -> float:
+    """按 Arial 字宽表算文字渲染宽度（CJK 按 1em）。原理图网名/引脚号/型号都用它。"""
+    return sum(fs if ord(ch) > 0x2e80 else fs * _ARIAL_W.get(ch, 556) / 1000.0 for ch in s)
 STUB_BODY_GAP = 2.0            # 无引脚号占位的两脚/被动器件：网名末端离本体边缘的间隙
 NUM_PIN_CATEGORIES = {"mcu", "regulator", "serial", "header", "connector", "switch"}
-SWITCH_VALUE_DROP = 34         # 轻触开关的型号文字默认压在下面两个引脚行上，下移 34 让开网名
+SWITCH_VALUE_DROP = 40         # 轻触开关的型号文字默认压在下面两个引脚行上，下移 40 让开网名
 SWITCH_DESIGNATOR_RAISE = 26   # 轻触开关的位号上移到顶排引脚号之上（默认位置会与“1 SW1 2”挤在一行）
-NAME_BELOW_CLEAR = 9.0         # 短本体器件：型号（Name）文字基线放到本体下沿以下这么多，字顶不再压住本体边框
+# 属性坐标 y 与渲染出的文字基线差 3.2（viewer 把文字在属性锚点上方 3.2 处落笔），
+# 所以“基线离本体下沿 CLEAR” 实际字顶净空 = CLEAR - 9.44。
+NAME_BELOW_CLEAR = 12.5        # 短本体器件：型号（Name）放到本体下沿以下，字顶离本体边框净空 ~3
 NAME_BELOW_CATEGORIES = {"tvs", "crystal_hse", "crystal_lse", "regulator"}
+# 位号在本体上方左侧的器件（IC/连接器/排针）：型号（Name）摆到位号右侧同一行，
+# 避免挂在本体下方去压下一行的位号/网名（下方空间只有一行行距）。
+NAME_BESIDE_CATEGORIES = {"connector", "header", "mcu"}
+NAME_BESIDE_GAP = 8.0          # 型号与位号之间的水平净空
 _STUB_BY_DES: dict[str, int] = {}   # place_components 计算出的每器件 stub 长度（含 STUB_OVERRIDES）
 
 
@@ -134,12 +162,12 @@ def compute_stub_lengths(design: BoardDesign, devs: dict[str, Any]) -> dict[str,
         for (d2, pin), netname in pin_net.items():
             if d2 != des:
                 continue
-            w = LABEL_CHAR_W * len(netname)
+            w = text_width(netname)
             xy = pinmap.get(pin)
             if xy is None:
                 # 合并焊盘（如 USB-C 的 A1B12/A4B9）在原始符号里找不到同名引脚：按最保守位置估
                 if c.category in NUM_PIN_CATEGORIES:
-                    keep = body_l + 0.5 + LABEL_CHAR_W * len(pin) + STUB_NUM_GAP
+                    keep = body_l + 0.5 + text_width(pin) + STUB_NUM_GAP
                 else:
                     keep = body_l + STUB_BODY_GAP
                 need = max(need, 2.0 * (w + keep - hw))
@@ -148,7 +176,7 @@ def compute_stub_lengths(design: BoardDesign, devs: dict[str, Any]) -> dict[str,
             dx = line[1][0] - line[0][0]
             if dx < 0:   # 左侧引脚：网名向右生长，会撞到引脚号/本体
                 if c.category in NUM_PIN_CATEGORIES:
-                    keep = body_l + 0.5 + LABEL_CHAR_W * len(pin) + STUB_NUM_GAP
+                    keep = body_l + 0.5 + text_width(pin) + STUB_NUM_GAP
                 else:
                     keep = body_l + STUB_BODY_GAP
                 need = max(need, 2.0 * (w + keep + xy[0]))
@@ -478,6 +506,19 @@ const r = await eda.sch_SourcePrimitiveComponent.updateAttribute({{
 }});
 return r;
 """, session)
+        # IC/连接器/排针：型号摆在位号右侧同一行（位号在本体上方左沿，基线=本体上沿+3.2），
+        # 不再挂在本体下方（那里只有一行行距，会压到下一行器件的位号/网名）。
+        if c.category in NAME_BESIDE_CATEGORIES:
+            bb = d.get("bodyBBox") or {}
+            nx = x + float(bb.get("minX", 0)) + text_width(c.designator) + NAME_BESIDE_GAP
+            ny = y + float(bb.get("maxY", 0.0))
+            run_lceda(f"""
+const r = await eda.sch_SourcePrimitiveComponent.updateAttribute({{
+  projectId: {json.dumps(project_id)}, schematicName: {json.dumps(schematic)}, pageName: {json.dumps(page)},
+  primitiveId: {json.dumps(pid)}, key: 'Name', x: {nx}, y: {ny}, valueVisible: true
+}});
+return r;
+""", session)
     # 区块边框 + 区名（写盘接口：矩形按“左下角 + 宽高”，文本按锚点）
     for title, bx0, by0, bx1, by1 in boxes:
         code = f"""
@@ -492,7 +533,7 @@ const t = await eda.sch_SourcePrimitiveText.add({{
   schematicName: {json.dumps(schematic)},
   pageName: {json.dumps(page)},
   text: {json.dumps(title)},
-  x: {bx0 + BLOCK_PAD}, y: {by1 - BLOCK_TITLE_H // 2}
+  x: {bx0 + BLOCK_PAD}, y: {by1 - BLOCK_TITLE_DY}
 }});
 return {{ r, t }};
 """
