@@ -750,6 +750,66 @@ return { tab, name: info.name };
     return r["value"]["tab"]
 
 
+# ---------------------------------------------------------------- 符号字号归一化
+SYMBOL_PIN_FONT_MAX = 8.0   # 引脚间距 10 时，Pin Name / Pin Number 字号上限（默认 8）
+PIN_NUM_Y_OFFSET = 0.915    # 引脚号默认基线：attr y = 引脚 y - 0.915（STM32 等默认符号的居中位置）
+
+
+def normalize_symbol_fonts(project_dir: str, max_font: float = SYMBOL_PIN_FONT_MAX) -> int:
+    """修正工程内嵌符号的引脚名/号排版，返回改写的属性条数。
+
+    系统库个别符号（实测 CH340E）把 Pin Name / Pin Number 的 fontSize 写成 9.72222（默认 8），
+    引脚号 y 还设成 引脚 y + 1（默认 引脚 y - 0.915）：引脚间距只有 10，字高 9.72 的字顶
+    越过上一根引脚线 2.47，缩小后也仍贴着上面那根线，看上去“引脚序号和引脚重叠”。
+    两条归一化：①字号 >8 钳到 8；②引脚号坐标比引脚还高的，挪回默认居中位（引脚 y - 0.915）。
+    符号副本随工程内嵌在 sch/*/*.esch2，改的是这份副本，不动库原件。
+    只在保存落盘之后调用；调用后同一会话不要再 save（内存里还是旧排版，会写回去）。
+    """
+    import glob
+    import os
+    import re
+
+    pin_re = re.compile(
+        r'\{"type":"PIN","ticket":\d+,"id":"([^"]+)"\}\|\|\{"partId":"([^"]+)","[^{}]*?'
+        r'"x":(-?[\d.]+),"y":(-?[\d.]+),"length":[\d.]+[^{}]*?\}'
+    )
+    rec = re.compile(r'\{"partId":"([^"]+)","[^{}]*?"key":"Pin (?:Name|Number)"[^{}]*?\}')
+    fs = re.compile(r'"fontSize":([0-9.]+)')
+    py_re = re.compile(r'"parentId":"([^"]+)"')
+    y_re = re.compile(r'"y":(-?[0-9.]+)')
+    hits = 0
+
+    for f in glob.glob(os.path.join(project_dir, "sch", "*", "*.esch2")):
+        with open(f, encoding="utf-8", newline="") as fh:
+            txt = fh.read()
+        pins = {(m.group(2), m.group(1)): float(m.group(4)) for m in pin_re.finditer(txt)}
+
+        def fix(m: "re.Match[str]") -> str:
+            nonlocal hits
+            t = m.group(0)
+            if '"x":null' in t:                      # 不显示的属性（如 LED 的隐藏引脚号）不动
+                return t
+            out = t
+            mm = fs.search(out)
+            if mm and float(mm.group(1)) > max_font:
+                out = out[: mm.start()] + f'"fontSize":{max_font:g}' + out[mm.end():]
+            if '"Pin Number"' in out:
+                pm = py_re.search(out)
+                ym = y_re.search(out)
+                py = pins.get((m.group(1), pm.group(1))) if pm else None
+                if py is not None and ym and float(ym.group(1)) - py > -0.5:
+                    out = out[: ym.start()] + f'"y":{round(py - PIN_NUM_Y_OFFSET, 5):g}' + out[ym.end():]
+            if out != t:
+                hits += 1
+            return out
+
+        new = rec.sub(fix, txt)
+        if new != txt:
+            with open(f, "w", encoding="utf-8", newline="") as fh:
+                fh.write(new)
+    return hits
+
+
 def verify_project(session: str, page_uuid: str, project_id: str) -> dict[str, Any]:
     """打开画布读网表与 DRC。"""
     tab = f"{page_uuid}@{project_id}"
@@ -806,6 +866,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"tab = {args.tab} (自动解析)")
     out = write_project(args.session, args.project, args.schematic, args.page, args.tab, design)
     summary = {"placed": len(out["placed"]), "wires_ok": sum(1 for w in out["wires"] if w["ok"]), "wires_total": len(out["wires"])}
+    fixed = normalize_symbol_fonts(args.project)
+    summary["symbol_font_fixed"] = fixed
     if args.verify:
         page_uuid = args.tab.split("@")[0]
         v = verify_project(args.session, page_uuid, args.project)

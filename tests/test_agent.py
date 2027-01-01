@@ -105,6 +105,27 @@ def test_web_schematic_html():
             assert not (x1 < x2 + w2 and x2 < x1 + w1 and y1 < y2 + h2 and y2 < y1 + h1), (rects[i], rects[j])
 
 
+def test_symbol_pin_font_normalized():
+    """库符号字号 9.72 会把引脚序号压到上一根引脚线上，写入后应被钳到 8。"""
+    import tempfile
+
+    from wish_mcu_agent.eda_writer import normalize_symbol_fonts
+
+    rec = ('{"partId":"X.1","groupId":"","key":"%s","value":"1","fontSize":%s,'
+           '"yAxisDirection":"up"}| {"type":"ATTR","ticket":6,"id":"e5"}')
+    txt = (rec % ("Pin Name", "9.72222")) + "||" + (rec % ("Pin Number", "9.72222")) + \
+          "||" + (rec % ("Pin Name", "8")) + "||" + '{"fontSize":9.72222,"other":1}'
+    with tempfile.TemporaryDirectory() as td:
+        p = Path(td) / "sch" / "Schematic1" / "P1.esch2"
+        p.parent.mkdir(parents=True)
+        p.write_text(txt, encoding="utf-8", newline="")
+        assert normalize_symbol_fonts(td) == 2
+        got = p.read_text(encoding="utf-8")
+        assert got.count('"fontSize":9.72222') == 1          # 非引脚属性不动
+        assert got.count('"fontSize":8') == 3
+        assert normalize_symbol_fonts(td) == 0               # 幂等
+
+
 def main() -> int:
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     failed = 0
