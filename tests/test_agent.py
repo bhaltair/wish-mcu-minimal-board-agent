@@ -253,6 +253,58 @@ def test_svg_check_synthetic():
         assert r2["ok"], r2["violations"]
 
 
+def test_doctor_shape_and_fix_hint():
+    """体检必须每项带 fix，且给出可照抄的 next_action。"""
+    from wish_mcu_agent import diagnose as D
+    rep = D.doctor(need_eda=False)
+    assert isinstance(rep["ok"], bool)
+    assert len(rep["checks"]) >= 8
+    for c in rep["checks"]:
+        assert {"id", "name", "ok", "detail", "fix"} <= set(c)
+        if not c["ok"]:
+            assert c["fix"], f"{c['id']} 失败却没有修复指令"
+    assert rep["next_action"].startswith("python ")
+    assert "下一步" in D.render_doctor(rep)
+
+
+def test_structured_error_is_actionable():
+    """失败输出必须是错误码 + 现象 + 照抄修复 + 重跑，不出现 traceback 字眼。"""
+    from wish_mcu_agent import diagnose as D
+    e = D.WishError("NODE_MISSING", details="模拟缺失", retry="python wish.py doctor")
+    d = e.to_dict()
+    assert d["ok"] is False and d["code"] == "NODE_MISSING"
+    assert d["what_happened"] and d["how_to_fix"] and d["next_action"]
+    text = D.render_failure(e)
+    assert "错误码" in text and "照抄这条命令修复" in text and "重跑" in text
+    assert "Traceback" not in text
+    assert "code" in D.render_failure(e, as_json=True)
+
+
+def test_validate_without_eda():
+    from wish_mcu_agent import diagnose as D
+    good = D.validate(VALID)
+    assert good["ok"] and good["design"]["components"] == 30
+    assert all(good["feature_switches"].values())
+    bad = D.validate(INVALID)
+    assert not bad["ok"] and bad["issues"]
+    assert "改需求" in bad["next_action"]
+
+
+def test_inspect_blank_template_offline():
+    """inspect 不依赖客户端，且能识别空模板 / 图框属性空值。"""
+    import tempfile
+    import zipfile
+    from wish_mcu_agent import diagnose as D
+    with tempfile.TemporaryDirectory() as td:
+        with zipfile.ZipFile(ROOT / "templates" / "blank-e2e.zip") as z:
+            z.extractall(td)
+        rep = D.inspect(td)
+        assert rep["project"].endswith(".eprj3")
+        assert "designators" in rep and "nets" in rep and "frame_attrs" in rep
+        assert any("没有读到任何器件位号" in x for x in rep["issues"]), rep
+        assert rep["next_action"].startswith("python ")
+
+
 def main() -> int:
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     failed = 0

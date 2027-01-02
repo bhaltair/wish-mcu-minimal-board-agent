@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.8.0] - 2027-01-02
+
+### Added（排障靠查表，不靠模型推理）
+
+目标：任何 Agent / 模型（包括指令遵循较弱的国产模型）装了就能用，失败时按错误码照抄即可。
+
+- 新增 `diagnose.py`：15 个错误码的唯一事实来源（`what_happened` + 可照抄的 `how_to_fix`）、
+  `WishError` 结构化异常、`render_failure()` 四行式失败输出（错误码 / 现象 / 照抄修复 / 照抄重跑）
+- 三个自检命令：`wish.py doctor`（9 项体检 + 自动自愈 + 给出下一步完整命令）、
+  `wish.py validate "<需求>"`（只跑门禁，不碰客户端）、
+  `wish.py inspect <目录>`（离线解析 esch2，列位号/网络/导线/图框属性，不需要客户端）
+- `doctor` 可自愈两项：残留 `.chrome-profile` 浏览器锁、失效的 CLI 检测器缓存；
+  其余失败项各自给出确切修复命令，不需要判断原因
+- `--eprj3` 主链路自动预检；`delivery.generate()` 按阶段把底层异常翻译成
+  `TEMPLATE_MISSING` / `EDA_CLIENT_NOT_FOUND` / `EDA_OPEN_FAILED` / `EDA_SESSION_FAILED` /
+  `SVG_EXPORT_FAILED` / `REACT_NOT_CONVERGED` / `DRC_FAILED` 等错误码
+- `SKILL.md` 补「三条铁律」与「错误码 → 固定动作」决策表；README 补自检命令与排障契约
+
+### Fixed
+
+- `--json` 时进度日志污染 stdout 导致输出不是合法 JSON；改为 `verbose=not as_json`
+- 无参数运行原来会阻塞读 stdin；改为默认跑 `doctor` 并给出下一步
+- argparse 英文报错改为中文 `BAD_USAGE` + 照抄修复命令
+- `inspect` 曾把库符号文档（docType=SYMBOL）里的占位图框属性空值误报为
+  `OBJECTOUTSIDESHEET` 风险；改为只统计 `SCH_PAGE` 段
+- 单测 11 → 15，新增体检结构、结构化错误、离线门禁、离线 inspect 四组
+
 ## [0.7.0] - 2027-01-02
 
 ### Added（需求真正驱动设计 + 自举入口）

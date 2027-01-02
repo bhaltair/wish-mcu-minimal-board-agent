@@ -13,6 +13,20 @@ description: >-
 
 **先给结论，再给证据。** 所有参数、器件数、违规数、DRC 结果必须从实际输出和磁盘文件核实，不得编造；未执行的检查如实标明。
 
+## 三条铁律（不需要理解 EDA，也不需要推理）
+
+1. **先跑 `python <skill-dir>/wish.py doctor`**，只看输出最后一行「下一步（照抄这条命令）」。
+2. **任何失败只读「错误码」和「照抄这条命令修复」两行**，按错误码查下方决策表执行，**不要猜原因、不要改源码、不要翻 traceback**。
+3. 生成完跑 `inspect` 验收；`--json` 输出的 stdout 是纯 JSON，可直接解析。
+
+| 命令 | 什么时候用 | 是否需要客户端 |
+|---|---|---|
+| `python wish.py doctor` | 安装后第一次、任何报错后 | 是（自动预检） |
+| `python wish.py validate "<需求>"` | 生成前确认需求过门禁、看功能块开关 | 否 |
+| `python wish.py inspect <输出目录>` | 生成后离线核对器件/网络/图框 | 否 |
+
+无参数运行 `wish.py` 等价于 `doctor`。`doctor` 会自动修两件小事（残留浏览器锁、失效的 CLI 检测器缓存）并记在「已自动处理」里，不用管。
+
 ## 前置依赖
 
 | 依赖 | 用途 | 缺失时 |
@@ -30,6 +44,28 @@ description: >-
 | "一句话生成最小系统板原理图 / 出 EDA 工程" | 走下方「标准生成流程」 | 仅白名单器件与已定义功能块 |
 | "只看设计稿 / 先不改 EDA 工程" | `python wish.py "<需求>" --html out.html --design-json design.json` | 零 EDA 依赖 |
 | "需求超出白名单 / 要 PCB / 要 Gerber" | 如实说明不支持，并给出可支持范围 | 不硬凑、不编造 |
+| "装好了但用不了 / 报错了" | 跑 `doctor`，按它的「下一步」照抄；再查下方排障决策表 | 不猜、不改源码 |
+
+## 排障决策表（错误码 → 固定动作）
+
+失败输出统一是四行：`错误码` / `现象` / `照抄这条命令修复` / `修好后照抄这条命令重跑`。按错误码执行，**不需要判断**：
+
+| 错误码 | 固定动作 |
+|---|---|
+| `EDA_CLIENT_NOT_FOUND` | 装客户端，或设 `EASYEDA_CLI_BIN` 指向 `lceda-pro.exe`，再跑 `doctor` |
+| `EDA_CLIENT_NOT_RUNNING` | 启动客户端并保持窗口打开，再跑 `doctor` |
+| `EDA_OPEN_FAILED` | 确认客户端已启动、路径无中文空格，再跑 `doctor` |
+| `EDA_SESSION_FAILED` | 关掉客户端重新打开，跑 `doctor` 全绿后重跑生成 |
+| `TEMPLATE_MISSING` | 仓库不完整，重新 `git clone` |
+| `NODE_MISSING` | 装 Node.js 18+，`node --version` 确认 |
+| `BROWSER_MISSING` | 装 Chrome 或 Edge |
+| `VIEWER_MISSING` / `RULES_MISSING` | 仓库不完整，重新 `git clone` |
+| `SVG_EXPORT_FAILED` | 跑 `doctor`，按 VIEWER / NODE / BROWSER 三行的 `fix` 处理 |
+| `REQUIREMENT_REJECTED` | 跑 `validate "<需求>"`，按 issues 里的 code 改需求 |
+| `REACT_NOT_CONVERGED` | 把 `--react` 调大（如 `--react 4`）重跑 |
+| `DRC_FAILED` | 跑 `doctor` 确认客户端，再重跑生成 |
+| `BAD_USAGE` | 跑 `--help` 或 `doctor` |
+| `UNKNOWN` | 跑 `doctor`；仍失败把错误码与 `reports/delivery.json` 交给维护者 |
 
 ## 标准生成流程
 
@@ -76,7 +112,10 @@ Windows 可用 `wish.cmd`，macOS/Linux 可用 `wish.sh`，参数一致。
 
 - ReAct `round 0`（或最后一轮）`n_violations = 0`、`action = pass`；
 - 原生 DRC 只剩 `warn:CHECKFLOATPIN` 2 组（STM32 BOOT0 与 SWD 预期悬空），无 `OBJECTOUTSIDESHEET`；偶发 1 条 `warn:SHOWDANDLING` 是悬空导线显示告警，非错误；
-- 标题栏/图框可见，器件不压边框、不出图纸。
+- 标题栏/图框可见，器件不压边框、不出图纸；
+- `python wish.py inspect <输出目录>` 返回 `ok: true`、图框属性空值 0 个、位号数与 `delivery.json` 的 `design.components` 一致。
+
+**给程序读的契约**：加 `--json` 时 stdout 是纯 JSON（进度日志自动关闭）；成功含 `ok: true` 与 `next_action`，失败含 `ok: false`、`code`、`what_happened`、`how_to_fix`、`next_action`。模型只需读 `next_action` 并照抄。
 
 ## 本地已验证 vs 客户端必须复核
 

@@ -46,10 +46,10 @@ git clone https://github.com/easyeda/easyeda-cli-skill.git \
 ### 3. 验证
 
 ```bash
-lceda-pro doctor
+python ~/.workbuddy/skills/wish-mcu-minimal-board-agent/wish.py doctor
 ```
 
-期望 `"connected": true` 且 `"versionMatch": true`。
+期望「体检：全部通过」，最后一行「下一步（照抄这条命令）」给出可直接执行的生成命令。`doctor` 一次查完 Python、Node、浏览器、模板、几何缓存、规则文件与 EDA 客户端连接，并自动清理残留的浏览器锁和失效的检测器缓存。
 
 ## 使用
 
@@ -98,7 +98,17 @@ Windows 可用 `wish.cmd`，macOS/Linux 可用 `wish.sh`，参数一致。
 
 - `--react N`：自纠正最大轮数，默认 2。
 - `--devs-cache FILE`：符号几何缓存，默认 `resources/devs.json`（补齐客户端本地库缺失的 LCSC 编号）。
-- `--json`：把完整结果打到 stdout。
+- `--json`：stdout 为纯 JSON（自动关闭进度日志），含 `ok` 与 `next_action`，可直接被程序解析。
+
+三个自检命令，**装完和报错时都先跑 `doctor`**：
+
+```bash
+python wish.py doctor              # 一键体检 + 给出下一步命令
+python wish.py validate "<需求>"   # 只跑门禁，不碰客户端，看功能块开关
+python wish.py inspect out/board   # 离线核对位号、网络、图框属性
+```
+
+失败不会抛英文 traceback，而是输出「错误码 / 现象 / 照抄这条命令修复 / 修好后照抄这条命令重跑」四行；错误码到固定动作的映射表在 `SKILL.md`。加 `--json` 时同样结构化为 `code` / `what_happened` / `how_to_fix` / `next_action`。
 
 不想开客户端、只看设计稿：
 
@@ -113,6 +123,7 @@ python <skill-dir>/wish.py "<需求>" \
 
 | 现象 | 处理 |
 |---|---|
+| 任何报错 | 先跑 `wish.py doctor`，只读「下一步」照抄；再按 `SKILL.md` 的错误码决策表执行，不需要判断原因。 |
 | 工程一直 `notLoaded` / `project not loaded` | 客户端没启动，或误用 ONLINE。本 Skill 强制 `--mode offline`（4.1.148 的 ONLINE 无法装载本地 `.eprj3`）。 |
 | 找不到 `lceda-pro` | 装官方 `easyeda-cli` skill，或把 `lceda-pro` 加入 PATH 后重跑 `doctor`。CLI 不在 PATH 时设 `EASYEDA_CLI_BIN` 指向可执行文件；官方 skill 装在非默认目录时设 `EASYEDA_CLI_SKILL_DIR`。 |
 | SVG 导不出 / ReAct 报错 | 检查 Node.js ≥18 与本机 Chrome/Edge 是否可用。 |
