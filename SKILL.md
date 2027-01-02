@@ -57,13 +57,12 @@ PYTHONPATH=src python -m wish_mcu_agent \
 | 文件 | 内容 |
 |---|---|
 | `<输出目录>/<name>.eprj3` | 可编辑嘉立创 EDA 工程（30 器件 / 20 网络） |
-| `<输出目录>/reports/delivery.json` | 检测信息、每轮 ReAct trace、原生 DRC 结果 |
-| `<输出目录>/reports/react-r*.svg` | 每轮导出的 SVG，供目视复核 |
-| `<输出目录>/reports/report-*.md` | 中文需求确认单、BOM 草稿、网表与统计（离线规则链路） |
+| `<输出目录>/reports/delivery.json` | 检测信息、每轮 ReAct trace（参数/违规/动作）、原生 DRC 结果 |
+| `<输出目录>/reports/react-r0.svg`、`react-r1.svg`… | 每轮导出的 SVG，供目视复核 |
 
 **验收口径**（以实际输出为准）：
 
-- ReAct `round 0`（或最后一轮）`violations = 0`、`action = pass`；
+- ReAct `round 0`（或最后一轮）`n_violations = 0`、`action = pass`；
 - 原生 DRC 只剩 `warn:CHECKFLOATPIN` 2 组（STM32 BOOT0 与 SWD 预期悬空），无 `OBJECTOUTSIDESHEET`；
 - 标题栏/图框可见，器件不压边框、不出图纸。
 
