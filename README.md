@@ -10,8 +10,8 @@
 
 | ✅ 能做 | ❌ 不做 |
 |---|---|
-| 一句话描述需求，生成 `STM32F103C8T6` 最小系统板原理图 | 任意电路、白名单外器件 |
-| 输出可编辑的嘉立创 EDA `.eprj3` 工程（30 器件 / 20 网络） | PCB 布局布线、Gerber、贴片坐标、BOM 导出 |
+| 一句话描述需求，生成 `STM32F103C8T6` 最小系统板原理图（默认 30 器件 / 20 网络，按需求增减） | 任意电路、白名单外器件 |
+| 输出可编辑的嘉立创 EDA `.eprj3` 工程 | PCB 布局布线、Gerber、贴片坐标、BOM 导出 |
 | ReAct 自纠正：自动检测并修正文字压线、网名重叠、器件出框 | 电气功能保证、打样/焊接/上电测试 |
 | 官方 CLI 原生原理图 DRC + 每轮 SVG 可目视复核 | 高压、大电流、电机、射频、DDR、BGA、四层以上板 |
 
@@ -26,7 +26,7 @@
 | 嘉立创 EDA 专业版客户端（已验证 4.1.148，需**保持启动**） | 官方 CLI、器件库、原生 DRC | 只能出设计稿，不能出 `.eprj3` |
 | Python 3.10+ | 执行 Agent | 必需 |
 | Node.js 18+ 与本机 Chrome/Edge | 离线查看器导出 SVG，供 ReAct 检测 | ReAct 无法工作 |
-| 官方 [`easyeda-cli` skill](https://github.com/easyeda/easyeda-cli-skill)（推荐） | 跨平台 CLI 检测器 | 自动降级为 PATH / 常见安装路径探测 |
+| 官方 [`easyeda-cli` skill](https://github.com/easyeda/easyeda-cli-skill)（推荐） | 跨平台 CLI 检测器 | 自动降级为 `EASYEDA_CLI_BIN` / PATH / 常见安装路径探测 |
 
 ### 2. 装 Skill
 
@@ -59,7 +59,18 @@ lceda-pro doctor
 
 Agent 自动完成：需求解析 → 白名单/规则门禁 → 解压自带干净模板 → 官方 CLI 以 `offline` 模式打开工程 → 写器件与连线 → 导出 SVG 做五类图面检测 → 按违规调布局参数并重写，直到零违规 → 客户端原生 DRC → 落盘报告。
 
-需求字段分两类，别混淆：**会真正改变原理图的**只有 MCU 型号（限白名单）、电源指示灯、UART 串口三项；板框尺寸、安装孔、供电方式、调试口、晶振会被解析并写入需求确认单与规则门禁，但本版只交付原理图，这些属于 PCB 阶段参数，不影响输出。超出白名单或要求 PCB/生产文件时，Agent 会直接说明不支持，不会硬凑。
+需求里的**显式否定会真正删掉功能块**（默认全开，Agent 不会替你脑补关闭）。下面是同一条基础需求加不同否定词后的设计稿统计：
+
+| 需求里说 | 原理图变化 | 器件 / 网络 |
+|---|---|---|
+| 全都要（默认） | 完整最小系统板 | 30 / 20 |
+| `不要串口` | 去掉 CH340E、串口排针与 USB 数据线，USB-C 仅作供电 | 28 / 16 |
+| `不带指示灯` | 去掉电源 LED 与限流电阻 | 28 / 19 |
+| `不要 32.768kHz 低速晶振` | 只去掉 LSE 及其负载电容 | 27 / 18 |
+| `不要晶振` | 同时去掉 HSE 与 LSE | 24 / 16 |
+| 串口、指示灯、晶振都不要 | 仅剩电源、主控、复位、SWD | 20 / 11 |
+
+MCU 型号限白名单（当前只有 STM32F103C8T6）。板框尺寸、安装孔、层数、供电方式、晶振频率会被解析并写进需求确认单与规则门禁，但本版只交付原理图，这些属于 PCB 阶段参数，不影响输出。超出白名单或要求 PCB/生产文件时，Agent 会直接说明不支持，不会硬凑。
 
 ## 输出与验收
 
@@ -71,18 +82,19 @@ Agent 自动完成：需求解析 → 白名单/规则门禁 → 解压自带干
 | `reports/delivery.json` | 检测信息、每轮 ReAct trace（参数/违规/动作）、原生 DRC 结果 |
 | `reports/react-r0.svg`、`react-r1.svg`… | 每轮导出的原理图 SVG，供目视复核 |
 
-合格口径：最后一轮 `n_violations = 0` 且 `action = pass`；DRC 仅剩 2 组 `warn:CHECKFLOATPIN`（BOOT0 与 SWD 预期悬空），无 `OBJECTOUTSIDESHEET`；图框与标题栏可见，器件不出图纸。
+合格口径：最后一轮 `n_violations = 0` 且 `action = pass`；DRC 仅剩 2 组 `warn:CHECKFLOATPIN`（BOOT0 与 SWD 预期悬空），无 `OBJECTOUTSIDESHEET`；图框与标题栏可见，器件不出图纸。偶发 1 条 `warn:SHOWDANDLING` 是客户端悬空导线显示告警，非错误，重跑通常消失。
 
 ## 手动执行（不通过 Agent）
 
-在 Skill 目录下：
+用仓库根目录的自举入口，不用 `pip install`、不用设 `PYTHONPATH`，任意工作目录都能调用：
 
 ```bash
-cd <skill-dir>
-PYTHONPATH=src python -m wish_mcu_agent \
+python <skill-dir>/wish.py \
   "生成一块 STM32F103C8T6 最小系统板，USB-C 5V 供电，双层板，板框 60x40mm，四角 M3 安装孔，需要 SWD 和串口" \
   --eprj3 out/board --react 2
 ```
+
+Windows 可用 `wish.cmd`，macOS/Linux 可用 `wish.sh`，参数一致。
 
 - `--react N`：自纠正最大轮数，默认 2。
 - `--devs-cache FILE`：符号几何缓存，默认 `resources/devs.json`（补齐客户端本地库缺失的 LCSC 编号）。
@@ -91,7 +103,7 @@ PYTHONPATH=src python -m wish_mcu_agent \
 不想开客户端、只看设计稿：
 
 ```bash
-PYTHONPATH=src python -m wish_mcu_agent "<需求>" \
+python <skill-dir>/wish.py "<需求>" \
   --html reports/schematic-preview.html --design-json reports/design.json
 ```
 
@@ -102,9 +114,9 @@ PYTHONPATH=src python -m wish_mcu_agent "<需求>" \
 | 现象 | 处理 |
 |---|---|
 | 工程一直 `notLoaded` / `project not loaded` | 客户端没启动，或误用 ONLINE。本 Skill 强制 `--mode offline`（4.1.148 的 ONLINE 无法装载本地 `.eprj3`）。 |
-| 找不到 `lceda-pro` | 装官方 `easyeda-cli` skill，或把 `lceda-pro` 加入 PATH 后重跑 `doctor`。 |
+| 找不到 `lceda-pro` | 装官方 `easyeda-cli` skill，或把 `lceda-pro` 加入 PATH 后重跑 `doctor`。CLI 不在 PATH 时设 `EASYEDA_CLI_BIN` 指向可执行文件；官方 skill 装在非默认目录时设 `EASYEDA_CLI_SKILL_DIR`。 |
 | SVG 导不出 / ReAct 报错 | 检查 Node.js ≥18 与本机 Chrome/Edge 是否可用。 |
-| 想重跑同一个输出目录 | 直接重跑同名命令；会复用已有 `.eprj3`，按位号清掉旧器件后重写，图框保留。 |
+| 想重跑同一个输出目录 | 直接重跑同名命令；会复用已有 `.eprj3`，清掉所有有位号的旧器件后重写，图框/标题栏保留。换个更小的需求也不会残留旧器件。 |
 | 会话残留 | 只关闭本 Agent 自建的会话；不要动 `origin:user` 的会话。 |
 | `format validate` 报历史错误 | 模板历史遗留，不影响工程装载与 DRC，可忽略。 |
 
@@ -112,7 +124,7 @@ PYTHONPATH=src python -m wish_mcu_agent "<需求>" \
 
 - 只有原理图。PCB、Gerber、贴片坐标、BOM 导出均未实现。
 - 不自动保证电路电气正确，不替代打样、焊接和上电测试；未执行的检查不会声称通过。
-- 白名单与结构固定，不支持任意改版；`resources/devs.json` 需随仓库保留。
+- 白名单与核心结构固定，仅串口/指示灯/HSE/LSE 四个功能块可增减，不支持任意改版；`resources/devs.json` 需随仓库保留。
 - headless 下 `sch_Document.save()` 可能返回 `true` 但未真正落盘，对落盘敏感的操作必须回读磁盘核验。
 - 丝印可读性、分区习惯、EMC、生产公差需工程师最终签核。
 

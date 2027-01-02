@@ -105,6 +105,46 @@ def test_web_schematic_html():
             assert not (x1 < x2 + w2 and x2 < x1 + w1 and y1 < y2 + h2 and y2 < y1 + h1), (rects[i], rects[j])
 
 
+def test_feature_switches_change_design():
+    """显式否定必须真正改变器件与网表，不能只写进需求确认单。"""
+    from wish_mcu_agent.requirements import feature_switches
+
+    base = "STM32F103C8T6 最小系统板，USB-C 5V，双层板，需要 SWD 和串口"
+    agent = WishAgent()
+    full = agent.run(base)
+    assert full.ok and full.design
+    assert (len(full.design.components), len(full.design.nets)) == (30, 20)
+
+    cases = [
+        ("不要串口", "uart", ("U3", "J3"), ("USB_DP", "USART1_TX")),
+        ("不带指示灯", "led", ("D2", "R6"), ("LED_A",)),
+        ("不要晶振", None, ("Y1", "Y2", "C8", "C10"), ("OSC_IN", "OSC32_IN")),
+        ("不要32.768kHz低速晶振", "lse", ("Y2", "C10", "C11"), ("OSC32_IN",)),
+    ]
+    sizes = {(30, 20)}
+    for phrase, off, absent_des, absent_nets in cases:
+        text = base + "，" + phrase
+        r = agent.run(text)
+        assert r.ok, [i.message for i in r.errors]
+        assert r.design is not None
+        sw = feature_switches(text)
+        if off:
+            assert sw[off] is False, (phrase, off)
+        if phrase == "不要晶振":
+            assert sw["hse"] is False and sw["lse"] is False
+        for des in absent_des:
+            assert des not in r.design.components, (phrase, des)
+        for net in absent_nets:
+            assert net not in r.design.nets, (phrase, net)
+        sizes.add((len(r.design.components), len(r.design.nets)))
+    assert len(sizes) >= 4, "不同需求应产出不同规模的设计"
+
+    minimal = agent.run(base + "，不要串口、不要指示灯、不要晶振")
+    assert minimal.ok and minimal.design
+    assert len(minimal.design.components) < len(full.design.components) - 8
+    assert len(minimal.design.nets) < len(full.design.nets) - 5
+
+
 def test_symbol_pin_font_normalized():
     """库符号字号 9.72 会把引脚序号压到上一根引脚线上，写入后应被钳到 8。"""
     import tempfile

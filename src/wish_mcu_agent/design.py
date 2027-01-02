@@ -48,33 +48,38 @@ def generate_design(req: BoardRequest, wl: Whitelist) -> tuple[BoardDesign, list
     fuse = wl.first("power", "fuse")
     tvs = wl.first("power", "tvs")
     reg = wl.first("power", "regulator")
-    uart = wl.first("serial", "usb_uart")
-    hse = wl.crystal(8_000_000)
-    lse = wl.crystal(32_768)
+    # 可选块：需求显式否定时整块（芯片 + 外围 + 网络）都不生成
+    uart = wl.first("serial", "usb_uart") if req.uart else None
+    hse = wl.crystal(8_000_000) if req.hse else None
+    lse = wl.crystal(32_768) if req.lse else None
 
     part("J1", usb["lcsc_id"], usb["name"], "USB-C 5V", "connector")
     part("F1", fuse["lcsc_id"], fuse["name"], "500mA", "fuse")
     part("D1", tvs["lcsc_id"], tvs["name"], "5V TVS", "tvs")
     part("U2", reg["lcsc_id"], reg["name"], "3.3V", "regulator")
-    part("U3", uart["lcsc_id"], uart["name"], "CH340E", "serial")
-    part("Y1", hse["lcsc_id"], hse["name"], "8MHz", "crystal_hse")
-    part("Y2", lse["lcsc_id"], lse["name"], "32.768kHz", "crystal_lse")
+    if uart is not None:
+        part("U3", uart["lcsc_id"], uart["name"], "CH340E", "serial")
+    if hse is not None:
+        part("Y1", hse["lcsc_id"], hse["name"], "8MHz", "crystal_hse")
+    if lse is not None:
+        part("Y2", lse["lcsc_id"], lse["name"], "32.768kHz", "crystal_lse")
 
     # 晶振负载电容按 CL 算：C1 = C2 ≈ 2*CL - C_stray（C_stray 取 2~5pF）
     # Y1 CL=8pF → 11~14pF；Y2 CL=7pF → 9~12pF。白名单 0402 C0G 只有 10pF / 22pF 两档，
     # 10pF 落在这两档范围内；22pF 偏大（CL 等效偏大，频率偏慢、起振裕量差）。
-    hse_cap = "10pF"
-    lse_cap = "10pF"
+    cap_val = "10pF"
 
     for i in range(1, 5):
         part(f"C{i}", wl.cap("100nF"), "100nF", "100nF", "cap")      # C1..C4
     part("C5", wl.cap("1uF"), "1uF", "1uF", "cap")
     part("C6", wl.cap("1uF"), "1uF", "1uF", "cap")
     part("C7", wl.cap("10uF"), "10uF", "10uF", "cap")
-    part("C8", wl.cap(hse_cap), hse_cap, hse_cap, "cap_hse")
-    part("C9", wl.cap(hse_cap), hse_cap, hse_cap, "cap_hse")
-    part("C10", wl.cap(lse_cap), lse_cap, lse_cap, "cap_lse")
-    part("C11", wl.cap(lse_cap), lse_cap, lse_cap, "cap_lse")
+    if hse is not None:
+        part("C8", wl.cap(cap_val), cap_val, cap_val, "cap_hse")
+        part("C9", wl.cap(cap_val), cap_val, cap_val, "cap_hse")
+    if lse is not None:
+        part("C10", wl.cap(cap_val), cap_val, cap_val, "cap_lse")
+        part("C11", wl.cap(cap_val), cap_val, cap_val, "cap_lse")
     part("C12", wl.cap("100nF"), "100nF", "100nF", "cap")
 
     part("R1", wl.res("10k"), "10k", "10k", "res")
@@ -82,16 +87,16 @@ def generate_design(req: BoardRequest, wl: Whitelist) -> tuple[BoardDesign, list
     part("R3", wl.res("10k"), "10k", "10k", "res")
     part("R4", wl.res("5.1k"), "5.1k", "5.1k", "res")
     part("R5", wl.res("5.1k"), "5.1k", "5.1k", "res")
-    part("R6", wl.res("1k"), "1k", "1k", "res")
-
     if req.led:
+        part("R6", wl.res("1k"), "1k", "1k", "res")
         part("D2", wl.led(), "LED", "RED", "led")
 
     sw = wl.switch()
     part("SW1", sw["lcsc_id"], sw["name"], "RESET", "switch")
     hdr = wl.header()
     part("J2", hdr["lcsc_id"], hdr["name"], "SWD-1x4", "header")   # SWD
-    part("J3", hdr["lcsc_id"], hdr["name"], "UART-1x4", "header")  # UART
+    if uart is not None:
+        part("J3", hdr["lcsc_id"], hdr["name"], "UART-1x4", "header")  # UART
 
     # ------------------------------------------------------------------ 网络
     # 电源链：J1.VBUS → F1 → VBUS_R → U2 → 3V3
@@ -103,7 +108,8 @@ def generate_design(req: BoardRequest, wl: Whitelist) -> tuple[BoardDesign, list
     connect("VBUS_R", "U2", reg_pin(reg, "VIN"))
     connect("VBUS_R", "U2", reg_pin(reg, "CE"))      # CE 高有效使能，接 VIN（不可悬空）
     connect("VBUS_R", "C5", "1")
-    connect("VBUS_R", "R6", "1")
+    if req.led:
+        connect("VBUS_R", "R6", "1")
 
     connect("GND", "J1", *usb["pins"]["GND"], *usb["pins"]["SHIELD"])
     connect("GND", "D1", tvs["pins"]["A"])
@@ -129,9 +135,12 @@ def generate_design(req: BoardRequest, wl: Whitelist) -> tuple[BoardDesign, list
     connect("3V3", "C4", "1")
     connect("3V3", "R1", "1")
     # CH340E 用 3.3V 供电：VCC 与 V3 都接 3V3（3.3V 模式），V3 不是内部输出脚。
-    connect("3V3", "U3", uart["pins"]["VCC"], uart["pins"]["V3"])
+    if uart is not None:
+        connect("3V3", "U3", uart["pins"]["VCC"], uart["pins"]["V3"])
 
     connect("GND", "U1", *mcu_pins(mcu, "VSS"), *mcu_pins(mcu, "VSSA"))
+    if uart is not None:
+        connect("GND", "U3", uart["pins"]["GND"])  # pin3 是芯片 GND
 
     # 复位：R1 10k 上拉到 3V3 + C1 100nF 到 GND + 按键 SW1 并在 C1 两端（按下直接把 NRST 拉低）
     connect("NRST", "U1", "7")
@@ -154,38 +163,39 @@ def generate_design(req: BoardRequest, wl: Whitelist) -> tuple[BoardDesign, list
     connect("CC2", "J1", usb["pins"]["CC2"])
     connect("CC2", "R5", "1")
 
-    # USB 数据
-    connect("USB_DP", "J1", usb["pins"]["DP1"], usb["pins"]["DP2"])
-    connect("USB_DP", "U3", uart["pins"]["UD+"])
-    connect("USB_DN", "J1", usb["pins"]["DN1"], usb["pins"]["DN2"])
-    connect("USB_DN", "U3", uart["pins"]["UD-"])
-    connect("GND", "U3", uart["pins"]["GND"])     # pin3 是芯片 GND；CTS#/RTS#/TNOW 悬空
-
-    # 串口交叉
-    connect("USART1_TX", "U1", "30")
-    connect("USART1_TX", "U3", uart["pins"]["RXD"])
-    connect("USART1_RX", "U1", "31")
-    connect("USART1_RX", "U3", uart["pins"]["TXD"])
+    # USB 数据 / 串口交叉：只在需要 USB 转串口时生成
+    # （不要串口 ⇒ USB-C 仅作供电，DP/DN 悬空，符合 USB-C 供电-only 用法）
+    if uart is not None:
+        connect("USB_DP", "J1", usb["pins"]["DP1"], usb["pins"]["DP2"])
+        connect("USB_DP", "U3", uart["pins"]["UD+"])
+        connect("USB_DN", "J1", usb["pins"]["DN1"], usb["pins"]["DN2"])
+        connect("USB_DN", "U3", uart["pins"]["UD-"])
+        connect("USART1_TX", "U1", "30")
+        connect("USART1_TX", "U3", uart["pins"]["RXD"])
+        connect("USART1_RX", "U1", "31")
+        connect("USART1_RX", "U3", uart["pins"]["TXD"])
 
     # 高速晶振
-    connect("OSC_IN", "U1", "5")
-    connect("OSC_IN", "Y1", "1")
-    connect("OSC_OUT", "U1", "6")
-    connect("OSC_OUT", "Y1", "2")
-    connect("OSC_IN", "C8", "1")
-    connect("OSC_OUT", "C9", "1")
-    connect("GND", "C8", "2")
-    connect("GND", "C9", "2")
+    if hse is not None:
+        connect("OSC_IN", "U1", "5")
+        connect("OSC_IN", "Y1", "1")
+        connect("OSC_OUT", "U1", "6")
+        connect("OSC_OUT", "Y1", "2")
+        connect("OSC_IN", "C8", "1")
+        connect("OSC_OUT", "C9", "1")
+        connect("GND", "C8", "2")
+        connect("GND", "C9", "2")
 
     # 低速晶振
-    connect("OSC32_IN", "U1", "3")
-    connect("OSC32_OUT", "U1", "4")
-    connect("OSC32_IN", "Y2", "1")
-    connect("OSC32_OUT", "Y2", "2")
-    connect("OSC32_IN", "C10", "1")
-    connect("OSC32_OUT", "C11", "1")
-    connect("GND", "C10", "2")
-    connect("GND", "C11", "2")
+    if lse is not None:
+        connect("OSC32_IN", "U1", "3")
+        connect("OSC32_OUT", "U1", "4")
+        connect("OSC32_IN", "Y2", "1")
+        connect("OSC32_OUT", "Y2", "2")
+        connect("OSC32_IN", "C10", "1")
+        connect("OSC32_OUT", "C11", "1")
+        connect("GND", "C10", "2")
+        connect("GND", "C11", "2")
 
     # SWD 排针 J2：1=3V3 2=SWDIO 3=SWCLK 4=GND
     connect("3V3", "J2", "1")
@@ -196,7 +206,7 @@ def generate_design(req: BoardRequest, wl: Whitelist) -> tuple[BoardDesign, list
     connect("GND", "J2", "4")
 
     # 串口排针 J3：1=3V3 2=TX(PA9) 3=RX(PA10) 4=GND
-    if req.uart:
+    if uart is not None:
         connect("3V3", "J3", "1")
         connect("USART1_TX", "J3", "2")
         connect("USART1_RX", "J3", "3")
@@ -207,8 +217,6 @@ def generate_design(req: BoardRequest, wl: Whitelist) -> tuple[BoardDesign, list
         connect("LED_A", "R6", "2")
         connect("LED_A", "D2", "1")
         connect("GND", "D2", "2")
-    else:
-        connect("GND", "R6", "2")
 
     return d, issues
 

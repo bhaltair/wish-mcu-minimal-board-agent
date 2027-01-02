@@ -195,10 +195,10 @@ def compute_stub_lengths(design: BoardDesign, devs: dict[str, Any]) -> dict[str,
 FUNCTION_BLOCKS: list[tuple[str, list[str], int]] = [
     ("A · 电源输入 USB-C 5V", ["J1", "F1", "D1", "R4", "R5", "C5"], 0),
     ("B · 稳压 3.3V", ["U2", "C6", "C7", "C12"], 0),
-    ("D · 时钟 8MHz / 32.768kHz", ["Y1", "C8", "C9", "Y2", "C10", "C11"], 0),
+    ("D · 时钟 / 晶振", ["Y1", "C8", "C9", "Y2", "C10", "C11"], 0),
     ("C · 主控 STM32F103C8T6", ["U1", "SW1", "C1", "C2", "C3", "C4", "R1", "R2", "R3"], 1),
     ("E · 接口 / 指示", ["U3", "R6", "D2"], 1),
-    ("F · 调试 / 串口排针", ["J2", "J3"], -1),   # -1 = 左下方块（标题栏左侧）
+    ("F · 调试与扩展排针", ["J2", "J3"], -1),   # -1 = 左下方块（标题栏左侧）
 ]
 
 

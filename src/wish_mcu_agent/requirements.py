@@ -37,6 +37,38 @@ def _extract_number(text: str, pattern: str) -> float | None:
         return None
 
 
+# 可选功能块的显式否定。只认"紧贴关键词之前"的否定词，
+# 避免把"需要串口""带指示灯"这类正面描述误判成关闭。
+_NEG_WORDS = r"(?:不需要|不需|无需|无须|毋需|不要|不用|不带|不含|省略|省掉|去掉|禁用|关闭|不加)"
+_FEATURE_KEYWORDS: dict[str, tuple[str, ...]] = {
+    "uart": ("串口", "uart", "usart", "ch340", "usb转串口", "usb-uart"),
+    "led": ("指示灯", "led", "电源灯", "状态灯"),
+    "hse": ("8mhz", "高速晶振", "hse", "主晶振"),
+    "lse": ("32.768", "32k", "低速晶振", "lse", "rtc晶振"),
+}
+
+
+def _has_negation(text: str, keyword: str) -> bool:
+    for m in re.finditer(re.escape(keyword), text, re.IGNORECASE):
+        prefix = text[max(0, m.start() - 16):m.start()]
+        if re.search(_NEG_WORDS + r"[^，。；、,;]{0,6}$", prefix, re.IGNORECASE):
+            return True
+    return False
+
+
+def feature_switches(text: str) -> dict[str, bool]:
+    """返回真正改变原理图的可选功能块开关；默认全开，仅显式否定才关闭。"""
+    low = text.lower()
+    off: set[str] = set()
+    # "不要晶振"这类总否定同时关掉 HSE 与 LSE
+    if _has_negation(low, "晶振"):
+        off.update(("hse", "lse"))
+    for feat, keywords in _FEATURE_KEYWORDS.items():
+        if any(_has_negation(low, kw.lower()) for kw in keywords):
+            off.add(feat)
+    return {k: k not in off for k in ("uart", "led", "hse", "lse")}
+
+
 def parse_request(text: str) -> tuple[BoardRequest, list[ValidationIssue]]:
     """从自由文本中提取需求字段。未提到的字段用默认值，不猜测关键参数。"""
     req = BoardRequest()
@@ -128,6 +160,10 @@ def parse_request(text: str) -> tuple[BoardRequest, list[ValidationIssue]]:
         req.debug = "swd"
     if "串口" in text or "uart" in low or "usart" in low:
         req.uart = True
+
+    # 可选功能块：显式否定才关闭，默认全开（这是"许愿"真正改变原理图的入口）
+    for feat, enabled in feature_switches(text).items():
+        setattr(req, feat, enabled)
 
     # 不支持项（显式拒绝）
     for key, pattern in _UNSUPPORTED_PATTERNS.items():

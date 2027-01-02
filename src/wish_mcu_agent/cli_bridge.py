@@ -20,10 +20,43 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-SKILL_DIR = Path.home() / ".workbuddy" / "skills" / "easyeda-cli"
-DETECTOR_PS1 = SKILL_DIR / "scripts" / "detect-easyeda-cli.ps1"
-DETECTOR_SH = SKILL_DIR / "scripts" / "detect-easyeda-cli.sh"
 _BIN_CACHE: dict[str, Any] | None = None
+
+
+def _official_skill_dirs() -> list[Path]:
+    """官方 easyeda-cli skill 可能的位置。
+
+    不同 Agent 宿主把 skill 装在不同目录，不能硬编码 WorkBuddy 的路径。
+    优先用 EASYEDA_CLI_SKILL_DIR 显式指定，再按常见宿主顺序探测。
+    """
+    env = os.environ.get("EASYEDA_CLI_SKILL_DIR")
+    home = Path.home()
+    dirs = [Path(env)] if env else []
+    dirs += [
+        home / ".workbuddy" / "skills" / "easyeda-cli",
+        home / ".claude" / "skills" / "easyeda-cli",
+        home / ".codex" / "skills" / "easyeda-cli",
+        home / ".agents" / "skills" / "easyeda-cli",
+        home / ".config" / "workbuddy" / "skills" / "easyeda-cli",
+        home / ".config" / "claude" / "skills" / "easyeda-cli",
+        Path(__file__).resolve().parents[2] / "skills" / "easyeda-cli",
+    ]
+    return dirs
+
+
+def _detector() -> tuple[Path, str] | None:
+    """返回 (检测脚本, 运行方式)；找不到官方 skill 时返回 None 走兜底。"""
+    for d in _official_skill_dirs():
+        if not d.is_dir():
+            continue
+        if os.name == "nt":
+            ps1 = d / "scripts" / "detect-easyeda-cli.ps1"
+            if ps1.is_file():
+                return ps1, "ps1"
+        sh = d / "scripts" / "detect-easyeda-cli.sh"
+        if sh.is_file():
+            return sh, "sh"
+    return None
 
 
 class CliError(RuntimeError):
@@ -58,7 +91,11 @@ def _run(args: list[str], timeout: int = 120_000) -> dict[str, Any]:
 
 
 def _fallback_detect() -> dict[str, Any]:
-    """官方 easyeda-cli skill 未安装时的兜底：从 PATH / 常见安装路径找 CLI。"""
+    """官方 easyeda-cli skill 未安装时的兜底：环境变量 / PATH / 常见安装路径。"""
+    for key in ("EASYEDA_CLI_BIN", "LCEDA_PRO_BIN"):
+        p = os.environ.get(key)
+        if p and os.path.isfile(p):
+            return {"executable": p, "edition": "lceda-pro", "version": None}
     candidates = ["lceda-pro", "easyeda-pro"]
     for name in candidates:
         found = shutil.which(name)
@@ -87,13 +124,12 @@ def detect_client() -> dict[str, Any]:
     global _BIN_CACHE
     if _BIN_CACHE is not None:
         return _BIN_CACHE
-    if os.name == "nt" and DETECTOR_PS1.is_file():
-        cmd = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
-               "-File", str(DETECTOR_PS1)]
-    elif DETECTOR_SH.is_file():
-        cmd = ["bash", str(DETECTOR_SH)]
-    else:
+    det = _detector()
+    if det is None:
         return _fallback_detect()
+    script, kind = det
+    cmd = (["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script)]
+           if kind == "ps1" else ["bash", str(script)])
     try:
         proc = subprocess.run(cmd, capture_output=True, text=True,
                               encoding="utf-8", errors="replace", timeout=120)

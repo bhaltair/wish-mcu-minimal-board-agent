@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.7.0] - 2027-01-02
+
+### Added（需求真正驱动设计 + 自举入口）
+
+- `BoardRequest` 增加 `hse` / `lse`，连同已有 `uart` / `led` 共四个可选功能块开关；
+  `requirements.feature_switches()` 识别"不要串口/不带指示灯/不要晶振/不要 32.768kHz 低速晶振"
+  这类紧贴关键词的显式否定，默认全开，不替用户脑补关闭
+- `design.py` 按开关整块生成/删除器件与网络：不要串口时去掉 U3/J3/USB 数据线/串口交叉
+  （USB-C 退化为供电-only），不要晶振时 HSE 与 LSE 及其负载电容一起去掉，
+  不要指示灯时 R6/D2/LED_A 一起去掉。设计稿规模随需求在 20~30 器件 / 11~20 网络间变化，
+  六档组合全部通过规则门禁
+- 根目录自举入口 `wish.py` + `wish.cmd` / `wish.sh`：把 `src/` 塞进 `sys.path`，
+  去掉 `PYTHONPATH=src` 隐性契约，任意 cwd 可调用；仓库内所有资源仍按 `__file__` 定位
+- `cli_bridge` 去掉硬编码 `~/.workbuddy/skills/easyeda-cli`：按 `EASYEDA_CLI_SKILL_DIR`
+  与多种 Agent 宿主目录探测官方检测器，兜底链增加 `EASYEDA_CLI_BIN` / `LCEDA_PRO_BIN`
+
+### Fixed
+
+- `clear_page()` 原按"本次 design 的位号集合"删器件，换更小需求复用同一输出目录时
+  旧设计独有器件会残留成悬空器件；改为删除所有能读到位号的组件，
+  读不到位号的 A4 图框/标题栏组件仍保留
+- 功能区块标题去掉写死的 "8MHz / 32.768kHz" 与 "串口排针"，避免只开部分功能块时标题失实
+
+### Verified
+
+- 单元测试 11/11（新增 `test_feature_switches_change_design`）
+
 ## [0.6.0] - 2027-01-01
 
 ### Added（ReAct 自纠正循环：写工程 → 导 SVG 检测 → 调参数 → 重写）

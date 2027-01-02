@@ -18,8 +18,12 @@ class BoardRequest:
     mounting_holes: int = 4
     mounting_hole_mm: float = 3.2
     debug: str = "swd"
-    uart: bool = True
-    led: bool = True
+    # 可选功能块：默认全开，需求里出现显式否定时才关闭。
+    # 这四项是真正改变原理图（器件 + 网表）的开关，其余字段只影响 PCB 阶段与门禁。
+    uart: bool = True       # USB 转串口 CH340E + 串口排针 J3
+    led: bool = True        # 电源指示灯 D2 + 限流电阻 R6
+    hse: bool = True        # 8MHz 高速晶振 Y1 + 负载电容 C8/C9
+    lse: bool = True        # 32.768kHz 低速晶振 Y2 + 负载电容 C10/C11
     # 第一版不支持的需求，用于显式拒绝而不是静默生成
     unsupported: list[str] = field(default_factory=list)
 

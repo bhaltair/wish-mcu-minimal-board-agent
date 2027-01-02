@@ -126,8 +126,7 @@ def generate(
         log(f"   符号几何缓存 {len(devs or {})} 个；projectId={ctx['projectId']}")
 
         # 复用已有工程时清掉旧器件；图框组件无位号，clear_page 会保留它
-        R.clear_page(sid, ctx["projectId"], ctx["schematic"], ctx["page"],
-                     set(design.components))
+        R.clear_page(sid, ctx["projectId"], ctx["schematic"], ctx["page"])
         log("== 3. Act：写工程 → 字号归一化")
         W.write_project(sid, ctx["projectId"], ctx["schematic"], ctx["page"],
                         ctx["tab"], design, devs=devs)

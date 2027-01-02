@@ -51,18 +51,18 @@ return { o: !!o, a: a, rd: rd, name: info.name };
     return r["value"]
 
 
-def clear_page(session: str, project_id: str, schematic: str, page: str,
-               designators: set[str] | None = None) -> dict[str, int]:
+def clear_page(session: str, project_id: str, schematic: str, page: str) -> dict[str, int]:
     """清空当前页图元，为下一轮重写腾地方。
 
-    导线/矩形/文本全删；器件只删 designators 集合内的——页面上的图框/标题栏
+    导线/矩形/文本全删；器件删掉所有"能读到位号"的——页面上的图框/标题栏
     组件没有位号，必须保留：它被删后客户端保存时会连 A4 图框符号文档
     （Drawing-Symbol_A4）一起丢，导出的 SVG 从此没有边框和标题栏（实测踩坑）。
+
+    不能只删"本次 design 里的位号"：换一个更小的需求复用同一工程时，
+    旧设计独有的器件（如去掉串口后的 U3/J3）会残留成悬空器件。
     """
-    keep = json.dumps(sorted(designators or set()))
     code = """
 const out = {};
-const KEEP = new Set(KEEPJSON);
 for (const api of ["sch_PrimitiveWire", "sch_PrimitiveRectangle", "sch_PrimitiveText"]) {
   const ids = await eda[api].getAllPrimitiveId();
   let errs = 0;
@@ -80,14 +80,14 @@ for (const api of ["sch_PrimitiveWire", "sch_PrimitiveRectangle", "sch_Primitive
       });
       des = c && c.value && c.value.designator || null;
     } catch (e) { kept++; continue; }        // 读不到位号的（图框/标题栏组件）保留
-    if (des && KEEP.has(des)) {
+    if (des) {
       try { await eda.sch_PrimitiveComponent.delete(id); deleted++; } catch (e) { errs++; }
     } else { kept++; }
   }
   out.sch_PrimitiveComponent = { total: ids.length, deleted: deleted, kept: kept, errs: errs };
 }
 return out;
-""".replace("KEEPJSON", keep).replace("PROJECTID", json.dumps(project_id)) \
+""".replace("PROJECTID", json.dumps(project_id)) \
       .replace("SCHEMNAME", json.dumps(schematic)).replace("PAGENAME", json.dumps(page))
     r = W.run_lceda(code, session, timeout=300_000)
     if not r.get("ok"):
@@ -188,8 +188,7 @@ def refine(
         try:
             if rnd > 0:
                 activate_page(session, page_uuid, project_id, tab)
-                cleared = clear_page(session, project_id, schematic, page,
-                                     set(design.components))
+                cleared = clear_page(session, project_id, schematic, page)
                 entry["cleared"] = cleared
                 W.write_project(session, project_id, schematic, page, tab, design, devs=devs)
                 W.normalize_symbol_fonts(project_dir)
